@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const PLAN_CONTENT =
+  "## 测试方案\n\n这是 E2E 验证内容：输入痛点后生成可执行的项目雏形。\n\n- 需求解析\n- 技术选型\n- 风险清单\n\n引用依据 [1]。";
+
+const ANALYSIS = {
+  summary: "E2E 测试项目",
+  domain: "教育",
+  targetUsers: ["学生"],
+  painPoints: ["报名统计混乱"],
+  keyFeatures: ["在线报名", "名单导出"],
+  constraints: ["小团队"],
+  keywords: ["校园", "报名"],
+};
+
+const SOURCE = {
+  id: "campus-scene#0-0",
+  docId: "campus-scene",
+  docTitle: "校园场景产品设计",
+  category: "行业场景",
+  heading: "需求特点",
+  content: "校园用户集中、传播快、对价格敏感，常见需求包括社团活动与报名统计。",
+  score: 0.82,
+  cosine: 0.78,
+  bm25: 0.88,
+  matched: ["校园", "报名"],
+  grounded: true,
+};
+
+const QUALITY = {
+  dimensions: [
+    { name: "需求覆盖度", score: 88, comment: "覆盖核心痛点" },
+    { name: "技术可行性", score: 86, comment: "方案可落地" },
+    { name: "落地可执行性", score: 84, comment: "排期合理" },
+    { name: "创新性", score: 80, comment: "有一定差异" },
+    { name: "风险完整性", score: 82, comment: "已列风险" },
+  ],
+  suggestions: ["补充权限设计"],
+  mermaid: "flowchart TD\n  A[报名] --> B[统计]",
+};
+
+const DONE_DATA = {
+  content: PLAN_CONTENT,
+  analysis: ANALYSIS,
+  sources: [SOURCE],
+  tools: [],
+  quality: QUALITY,
+  diagram: QUALITY.mermaid,
+  imageInsight: null,
+  deep: true,
+  usage: { promptTokens: 100, completionTokens: 80, totalTokens: 180 },
+  latencyMs: 1234,
+  warnings: [],
+  provider: "qwen",
+  model: "qwen-plus",
+  fallbacks: 1,
+  attempts: [
+    {
+      id: "deepseek",
+      label: "DeepSeek",
+      model: "deepseek-chat",
+      ok: false,
+      latencyMs: 12,
+      error: "401 Unauthorized（AI_FAILOVER_DEMO=1 演示故障注入）",
+    },
+    { id: "qwen", label: "通义千问", model: "qwen-plus", ok: true, latencyMs: 800 },
+  ],
+};
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.locator("#login-username").fill("test");
+  await page.locator("#login-password").fill("test1234");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home/, { timeout: 20_000 });
+}
+
+/** 拦截生成接口，返回固定 SSE，避免 E2E 依赖真实模型与网络 */
+async function mockAgentStream(page: Page) {
+  const events = [
+    {
+      type: "stage",
+      stage: "analyze",
+      status: "end",
+      label: "需求解析",
+      durationMs: 120,
+    },
+    { type: "analysis", analysis: ANALYSIS },
+    { type: "sources", sources: [SOURCE] },
+    { type: "token", delta: PLAN_CONTENT },
+    { type: "provider", provider: "qwen", label: "通义千问", model: "qwen-plus", fallbacks: 1 },
+    { type: "quality", quality: QUALITY },
+    { type: "diagram", mermaid: QUALITY.mermaid },
+    { type: "done", data: DONE_DATA },
+  ];
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+
+  await page.route("**/api/agent/generate", async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream; charset=utf-8" },
+      body,
+    });
+  });
+}
+
+async function generatePlan(page: Page) {
+  await mockAgentStream(page);
+  await page.goto("/tool");
+  await page.getByRole("button", { name: "填入示例" }).click();
+  await page.getByRole("button", { name: "创新合成" }).click();
+  await expect(page.getByText("E2E 验证内容", { exact: false }).first()).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("测试账号可以登录并进入首页", async ({ page }) => {
+  await login(page);
+  await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
+});
+
+test("生成流程可流式渲染方案与模型调用链路", async ({ page }) => {
+  await login(page);
+  await generatePlan(page);
+
+  await expect(page.getByText(/模型调用链路/)).toBeVisible();
+  await expect(page.getByText("401 Unauthorized", { exact: false })).toBeVisible();
+});
+
+test("生成的方案会保存并可在详情页查看", async ({ page }) => {
+  await login(page);
+  await generatePlan(page);
+
+  // 等待生成完成后触发的异步保存请求落库
+  let planId = "";
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get("/api/plans");
+        if (!response.ok()) return false;
+        const data = (await response.json()) as {
+          plans?: { id: string; content: string }[];
+        };
+        const plan = data.plans?.find((item) => item.content.includes("E2E 验证内容"));
+        planId = plan?.id ?? "";
+        return Boolean(planId);
+      },
+      { timeout: 20_000 }
+    )
+    .toBe(true);
+
+  await page.goto(`/plans/${planId}`);
+  await expect(page.getByText("知识库检索依据")).toBeVisible();
+  await expect(page.getByText("这是 E2E 验证内容", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("引用校验", { exact: false }).first()).toBeVisible();
+});

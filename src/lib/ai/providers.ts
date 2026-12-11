@@ -197,6 +197,49 @@ function resolvePreset(preset: ProviderPreset): ModelProvider | null {
   };
 }
 
+export interface ProviderCatalogItem {
+  id: string;
+  label: string;
+  defaultModel: string;
+  defaultBaseURL: string;
+  /** 是否已通过服务器环境变量配置 */
+  configured: boolean;
+}
+
+/** 供应商目录（供用户自带 Key 的配置界面使用，不包含任何密钥） */
+export function getProviderCatalog(): ProviderCatalogItem[] {
+  return PRESETS.map((preset) => ({
+    id: preset.id,
+    label: preset.label,
+    defaultModel: preset.defaultModel,
+    defaultBaseURL: preset.defaultBaseURL,
+    configured: Boolean(resolvePreset(preset)),
+  }));
+}
+
+/**
+ * 用指定 API Key 构造供应商实例。
+ * baseURL / model 仍允许通过环境变量覆盖；custom / ollama 缺少地址时返回 null。
+ */
+export function buildProviderWithKey(
+  providerId: string,
+  apiKey: string
+): ModelProvider | null {
+  const preset = PRESETS.find((item) => item.id === providerId);
+  if (!preset || !apiKey.trim()) return null;
+  if (preset.requiredEnv && !process.env[preset.requiredEnv]) return null;
+  if (preset.id === "custom" && !process.env.CUSTOM_BASE_URL) return null;
+
+  return {
+    id: preset.id,
+    label: preset.label,
+    baseURL:
+      (preset.baseURLEnv && process.env[preset.baseURLEnv]) || preset.defaultBaseURL,
+    apiKey: apiKey.trim(),
+    model: process.env[preset.modelEnv] || preset.defaultModel,
+  };
+}
+
 /** 已配置且通过白名单过滤的供应商（不按「关闭故障转移」截断） */
 export function listEnabledProviders(): ModelProvider[] {
   const all = PRESETS.map(resolvePreset).filter((item): item is ModelProvider => Boolean(item));

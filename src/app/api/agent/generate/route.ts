@@ -126,6 +126,7 @@ export async function POST(request: Request) {
 
       try {
         const result = await runAgent({
+          userId: user.id,
           mode: input.mode,
           action: input.action,
           painPoint: input.painPoint,

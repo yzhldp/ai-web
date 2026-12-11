@@ -7,7 +7,8 @@ import {
   buildIterateSystemPrompt,
   buildAssistantSystemPrompt,
 } from "@/lib/ai";
-import { createProviderModel, getPrimaryProvider } from "@/lib/ai/providers";
+import { createProviderModel } from "@/lib/ai/providers";
+import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { streamTextWithFailover } from "@/lib/ai/failover";
 import { rateLimit } from "@/lib/rate-limit";
 import { inspectInput, SAFETY_SYSTEM_SUFFIX, maskPII } from "@/lib/safety";
@@ -131,11 +132,15 @@ export async function POST(request: Request) {
     );
   }
 
-  // 流式生成
-  const primary = getPrimaryProvider();
+  // 流式生成：服务器环境变量 + 用户自带 Key 合并后的供应商顺序
+  const providers = await resolveProvidersForUser(user.id);
+  const primary = providers[0];
   if (!primary) {
     return NextResponse.json(
-      { error: "未配置可用的模型供应商，请设置 DEEPSEEK_API_KEY 或 DASHSCOPE_API_KEY 等环境变量" },
+      {
+        error:
+          "未配置可用的模型供应商，请在右下角 API Key 面板添加自己的密钥，或设置 DEEPSEEK_API_KEY 等环境变量",
+      },
       { status: 503 }
     );
   }
@@ -175,6 +180,7 @@ export async function POST(request: Request) {
           temperature: 0.7,
           timeoutMs: 120000,
           signal: request.signal,
+          providers,
           onToken: (delta) => controller.enqueue(encoder.encode(delta)),
         });
 

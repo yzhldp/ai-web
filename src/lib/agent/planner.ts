@@ -15,8 +15,10 @@ import {
   timeoutSignal,
   type ProviderAttempt,
 } from "@/lib/ai/failover";
-import { listProviders } from "@/lib/ai/providers";
+import type { ModelProvider } from "@/lib/ai/providers";
+import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { isContentGrounded, searchKnowledge, tokenize } from "@/lib/rag";
+import { searchUserResources } from "@/lib/resources/search";
 import { inspectOutput, sanitizeOutput, validateCitations } from "@/lib/safety";
 import {
   analysisSchema,
@@ -52,6 +54,8 @@ import {
 } from "./tools";
 
 export interface RunAgentInput {
+  /** 当前用户 ID，用于读取用户自带 Key 与资源库 */
+  userId: string;
   mode: "tool" | "business";
   painPoint: string;
   demand: string;
@@ -189,7 +193,8 @@ async function analyzeImage(imageDataUrl: string, signal?: AbortSignal): Promise
 async function analyzeRequirements(
   input: RunAgentInput,
   imageInsight: string | null,
-  warnings: string[]
+  warnings: string[],
+  providers: ModelProvider[]
 ): Promise<{ analysis: PlanAnalysis; usage: AgentUsage; attempts: ProviderAttempt[] }> {
   const usage = emptyUsage();
   try {
@@ -199,6 +204,7 @@ async function analyzeRequirements(
       temperature: 0.2,
       timeoutMs: 45000,
       signal: input.signal,
+      providers,
       preferredProvider: input.preferredProvider,
       prompt: `${buildAnalysisPrompt({ ...input, imageInsight })}
 
@@ -218,7 +224,8 @@ async function runToolStage(
   analysis: PlanAnalysis,
   sources: SourceRef[],
   emit: (event: AgentEvent) => void,
-  warnings: string[]
+  warnings: string[],
+  providers: ModelProvider[]
 ): Promise<{ trace: ToolTrace[]; findings: string; usage: AgentUsage; attempts: ProviderAttempt[] }> {
   const trace: ToolTrace[] = [];
   let findings = "";
@@ -236,6 +243,7 @@ async function runToolStage(
       timeoutMs: 60000,
       requireToolCalls: true,
       signal: input.signal,
+      providers,
       preferredProvider: input.preferredProvider,
     });
 
@@ -333,10 +341,11 @@ async function runToolStage(
 export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   const { mode, emit } = input;
 
-  // 无任何供应商配置时立即失败，避免请求长时间挂起
-  if (!listProviders().length) {
+  // 服务器环境变量与用户自带 Key 合并；没有任何可用供应商时立即失败
+  const providers = await resolveProvidersForUser(input.userId, input.preferredProvider);
+  if (!providers.length) {
     throw new Error(
-      "未配置任何模型供应商，请在环境变量中设置 DEEPSEEK_API_KEY / DASHSCOPE_API_KEY / ZHIPU_API_KEY 等国内平台密钥之一"
+      "未配置任何模型供应商，请在 API Key 面板添加自己的密钥，或在环境变量中设置 DEEPSEEK_API_KEY / DASHSCOPE_API_KEY / ZHIPU_API_KEY 等"
     );
   }
 
@@ -398,7 +407,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   stageStart("analyze", deep ? "提取领域、目标用户、核心功能与检索关键词" : "快速模式：本地解析需求");
   let analysis: PlanAnalysis;
   if (deep) {
-    const analyzed = await analyzeRequirements(input, imageInsight, warnings);
+    const analyzed = await analyzeRequirements(input, imageInsight, warnings, providers);
     analysis = analyzed.analysis;
     addUsage(usage, analyzed.usage);
     countFailures(analyzed.attempts);
@@ -426,20 +435,36 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     .filter(Boolean)
     .join(" ");
 
-  let sources: SourceRef[] = searchKnowledge(query, { topK: 6 }).map((item) => ({
+  const knowledgeSources: SourceRef[] = searchKnowledge(query, { topK: 6 }).map((item) => ({
     ...item,
+    sourceType: "knowledge",
     grounded: isContentGrounded(item.docId, item.content),
   }));
+  // 用户资源库与内置知识库同时召回，按得分融合后排在前 8 条
+  const resourceSources = await searchUserResources(input.userId, query, {
+    topK: 3,
+    minScore: 0.16,
+  });
+  let sources: SourceRef[] = [...knowledgeSources, ...resourceSources]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8);
+
   if (!sources.length) {
     sources = searchKnowledge(`${analysis.domain} 项目规划 技术选型 风险`, { topK: 4 }).map(
-      (item) => ({ ...item, grounded: isContentGrounded(item.docId, item.content) })
+      (item) => ({
+        ...item,
+        sourceType: "knowledge" as const,
+        grounded: isContentGrounded(item.docId, item.content),
+      })
     );
   }
   emit({ type: "sources", sources });
   stageEnd(
     "retrieve",
     retrieveStart,
-    sources.length ? `命中 ${sources.length} 条依据 · 最高相关度 ${sources[0]?.score ?? 0}` : "未命中高相关度资料"
+    sources.length
+      ? `命中 ${sources.length} 条依据（资源库 ${resourceSources.length} 条）· 最高相关度 ${sources[0]?.score ?? 0}`
+      : "未命中高相关度资料"
   );
 
   // ===== 阶段三：工具推理 =====
@@ -448,7 +473,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   if (deep) {
     const toolsStart = Date.now();
     stageStart("tools", "Function Calling：知识检索 / 技术选型 / 排期估算 / 风险清单");
-    const result = await runToolStage(input, analysis, sources, emit, warnings);
+    const result = await runToolStage(input, analysis, sources, emit, warnings, providers);
     tools = result.trace;
     toolFindings = result.findings;
     addUsage(usage, result.usage);
@@ -485,6 +510,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     temperature: mode === "tool" ? 0.65 : 0.7,
     timeoutMs: 150000,
     signal: input.signal,
+    providers,
     preferredProvider: input.preferredProvider,
     onToken: (delta) => emit({ type: "token", delta }),
     onProvider: (provider, failures) => {
@@ -548,6 +574,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         temperature: 0.2,
         timeoutMs: 60000,
         signal: input.signal,
+        providers,
         preferredProvider: input.preferredProvider,
         prompt: `${buildQualityPrompt(fullContent, analysis)}
 

@@ -56,6 +56,9 @@ interface ProviderOption {
   enabled: boolean;
   active: boolean;
   primary: boolean;
+  /** 是否使用用户自己保存的 Key */
+  userConfigured?: boolean;
+  hint?: string;
 }
 
 interface ProviderAttemptView {
@@ -733,9 +736,11 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                     {provider.label} · {provider.model}
                     {!provider.enabled
                       ? "（未配置）"
-                      : provider.primary
-                        ? "（默认）"
-                        : ""}
+                      : provider.userConfigured
+                        ? "（我的 Key）"
+                        : provider.primary
+                          ? "（默认）"
+                          : ""}
                   </option>
                 ))}
               </select>

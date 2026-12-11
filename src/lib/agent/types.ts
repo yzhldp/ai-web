@@ -62,6 +62,10 @@ export interface SourceRef {
   matched?: string[];
   /** 该切块能否在知识库原文中回查到，用于引用真实性校验 */
   grounded?: boolean;
+  /** 来源类型：内置知识库 / 用户资源库 */
+  sourceType?: "knowledge" | "resource";
+  /** 用户资源 ID（sourceType=resource 时存在） */
+  resourceId?: string;
 }
 
 export interface ToolTrace {

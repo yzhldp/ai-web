@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { inspectInput, maskPII } from "@/lib/safety";
 import { generateTextWithFailover } from "@/lib/ai/failover";
+import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { writeAudit } from "@/lib/audit";
 import { OFFLINE_FALLBACK } from "@/lib/assistant-faq";
 
@@ -70,11 +71,13 @@ export async function POST(request: Request) {
 
   const startedAt = Date.now();
   try {
+    const providers = await resolveProvidersForUser(user.id);
     const result = await generateTextWithFailover({
       system: SYSTEM_PROMPT,
       prompt: parsed.data.message,
       temperature: 0.3,
       timeoutMs: 25000,
+      providers,
     });
 
     await writeAudit({

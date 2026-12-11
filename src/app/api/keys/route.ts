@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { encryptSecret, maskSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
 import { getProviderCatalog, buildProviderWithKey } from "@/lib/ai/providers";
-import { getUserKeySummaries } from "@/lib/ai/user-providers";
+import { getUserApiKey, getUserKeySummaries } from "@/lib/ai/user-providers";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -12,11 +12,25 @@ export const dynamic = "force-dynamic";
 
 const saveSchema = z.object({
   provider: z.string().trim().min(1).max(40),
-  apiKey: z
+  /** 留空表示只更新 Base URL / 模型，保留已保存的密钥 */
+  apiKey: z.string().trim().max(300, "API Key 长度过长").optional().default(""),
+  baseURL: z
     .string()
     .trim()
-    .min(8, "API Key 长度过短")
-    .max(300, "API Key 长度过长"),
+    .max(300, "Base URL 过长")
+    .refine(
+      (value) => !value || /^https?:\/\//i.test(value),
+      "Base URL 必须以 http:// 或 https:// 开头"
+    )
+    .optional()
+    .default(""),
+  model: z.string().trim().max(80, "模型名过长").optional().default(""),
+  enabled: z.boolean().optional().default(true),
+});
+
+const toggleSchema = z.object({
+  provider: z.string().trim().min(1).max(40),
+  enabled: z.boolean(),
 });
 
 /** GET /api/keys —— 当前用户已保存的密钥摘要（永不返回明文） */
@@ -79,13 +93,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const { provider, apiKey } = parsed.data;
-  const built = buildProviderWithKey(provider, apiKey);
+  const { provider, apiKey, baseURL, model, enabled } = parsed.data;
+  if (provider === "custom" && (!baseURL || !model)) {
+    return NextResponse.json(
+      { error: "自定义 OpenAI 兼容服务必须填写 Base URL 和模型名称" },
+      { status: 400 }
+    );
+  }
+  if (apiKey && apiKey.length < 8) {
+    return NextResponse.json({ error: "API Key 长度过短" }, { status: 400 });
+  }
+
+  const existing = await getUserApiKey(user.id, provider);
+  const effectiveKey = apiKey || existing?.apiKey || "";
+  if (!effectiveKey) {
+    return NextResponse.json({ error: "请填写 API Key" }, { status: 400 });
+  }
+
+  const built = buildProviderWithKey(provider, effectiveKey, { baseURL, model });
   if (!built) {
     return NextResponse.json(
       {
         error:
-          "该供应商暂不可用：请确认供应商 ID 正确；custom / ollama 需要先在服务器环境变量中配置 Base URL",
+          "该供应商暂不可用：请检查供应商、Base URL 与模型名称；自定义服务需要完整的兼容地址",
       },
       { status: 400 }
     );
@@ -96,20 +126,61 @@ export async function POST(request: Request) {
     create: {
       userId: user.id,
       provider,
-      encryptedKey: encryptSecret(apiKey),
-      hint: maskSecret(apiKey),
+      encryptedKey: encryptSecret(effectiveKey),
+      hint: maskSecret(effectiveKey),
+      baseURL: baseURL || null,
+      model: model || null,
+      enabled,
     },
     update: {
-      encryptedKey: encryptSecret(apiKey),
-      hint: maskSecret(apiKey),
+      ...(apiKey
+        ? { encryptedKey: encryptSecret(apiKey), hint: maskSecret(apiKey) }
+        : {}),
+      baseURL: baseURL || null,
+      model: model || null,
+      enabled,
     },
   });
 
   return NextResponse.json({
     ok: true,
     provider,
-    hint: maskSecret(apiKey),
+    hint: maskSecret(effectiveKey),
+    model: built.model,
     message: "已加密保存，生成时会优先使用你的 Key",
+  });
+}
+
+/** PATCH /api/keys —— 启用/停用已保存的 Key，不修改密钥本身 */
+export async function PATCH(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  }
+  const parsed = toggleSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "参数不合法" },
+      { status: 400 }
+    );
+  }
+
+  const result = await prisma.userApiKey.updateMany({
+    where: { userId: user.id, provider: parsed.data.provider },
+    data: { enabled: parsed.data.enabled },
+  });
+  if (result.count === 0) {
+    return NextResponse.json({ error: "尚未保存该供应商的 Key" }, { status: 404 });
+  }
+  return NextResponse.json({
+    ok: true,
+    provider: parsed.data.provider,
+    enabled: parsed.data.enabled,
   });
 }
 

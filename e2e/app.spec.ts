@@ -121,6 +121,15 @@ test("测试账号可以登录并进入首页", async ({ page }) => {
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
 });
 
+test("工具创新与创业创新页都内嵌 API Key 面板", async ({ page }) => {
+  await login(page);
+  for (const path of ["/tool", "/business"]) {
+    await page.goto(path);
+    await expect(page.getByText("使用自己的 AI Key", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("可选 · 展开配置", { exact: false }).first()).toBeVisible();
+  }
+});
+
 test("生成流程可流式渲染方案与模型调用链路", async ({ page }) => {
   await login(page);
   await generatePlan(page);

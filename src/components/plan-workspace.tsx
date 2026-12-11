@@ -17,6 +17,8 @@ import {
   BookOpen,
   Database,
   Cpu,
+  KeyRound,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,6 +37,7 @@ import { AnalysisPanel, SourceList, ToolTraceList } from "@/components/source-li
 import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
 import { KnowledgePanel } from "@/components/knowledge-panel";
+import { ApiKeyPanel } from "@/components/api-key-panel";
 import type {
   AgentEvent,
   AgentPublicResult,
@@ -191,6 +194,27 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
       cancelled = true;
     };
   }, []);
+
+  /** 用户保存/删除自己的 Key 后刷新模型列表，立即显示「我的 Key」 */
+  const refreshProviders = useCallback(async () => {
+    try {
+      const response = await fetch("/api/agent/models");
+      const data = await response.json();
+      setProviders(Array.isArray(data.providers) ? data.providers : []);
+      setFallbackEnabled(Boolean(data.fallbackEnabled));
+    } catch {
+      // 刷新失败不影响当前选择
+    }
+  }, []);
+
+  // 悬浮面板或内嵌面板保存 Key 后，同步刷新模型选择器
+  useEffect(() => {
+    const handler = () => {
+      void refreshProviders();
+    };
+    window.addEventListener("api-key-updated", handler);
+    return () => window.removeEventListener("api-key-updated", handler);
+  }, [refreshProviders]);
 
   /** 保存用户选择的模型，便于下次进入页面继续使用 */
   function handleProviderChange(value: string) {
@@ -700,6 +724,28 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                 </>
               )}
             </Button>
+
+            {/* 工作台内嵌 BYOK：与左下角悬浮面板同一套能力 */}
+            <details className="group rounded-lg border bg-muted/20">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <KeyRound className="h-4 w-4 text-primary" />
+                  使用自己的 AI Key
+                </span>
+                <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  可选 · 展开配置
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                </span>
+              </summary>
+              <div className="border-t">
+                <ApiKeyPanel
+                  variant="inline"
+                  onSaved={() => {
+                    void refreshProviders();
+                  }}
+                />
+              </div>
+            </details>
 
             {/* AI 大模型选择：生成前可随时切换 */}
             <div className="rounded-lg border bg-muted/20 p-3">

@@ -9,7 +9,12 @@ const nextConfig = {
   compress: true,
   experimental: {
     // Prisma / bcrypt 为服务端原生依赖，不参与前端打包
-    serverComponentsExternalPackages: ["@prisma/client", "bcryptjs"],
+    serverComponentsExternalPackages: [
+      "@prisma/client",
+      "bcryptjs",
+      "pdf-parse",
+      "mammoth",
+    ],
     // 按需引入图标库，减小首屏 JS 体积
     optimizePackageImports: ["lucide-react"],
   },

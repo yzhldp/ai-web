@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Sparkles, Home, Wrench, Briefcase, User, LogOut } from "lucide-react";
+import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/home", label: "首页", icon: Home },
   { href: "/tool", label: "工具创新", icon: Wrench },
   { href: "/business", label: "创业创新", icon: Briefcase },
+  { href: "/resources", label: "资源库", icon: Library },
   { href: "/profile", label: "个人主页", icon: User },
 ];
 

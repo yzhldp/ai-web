@@ -1,0 +1,81 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { generateText } from "ai";
+import { getCurrentUser } from "@/lib/auth";
+import { buildProviderWithKey, createProviderModel } from "@/lib/ai/providers";
+import { getUserApiKey } from "@/lib/ai/user-providers";
+import { rateLimit } from "@/lib/rate-limit";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+const testSchema = z.object({
+  provider: z.string().trim().min(1).max(40),
+});
+
+/** POST /api/keys/test —— 用用户 Key 发起一次最小调用，验证是否可用 */
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
+
+  const limited = rateLimit(`keys:test:${user.id}`, 10, 60 * 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "测试过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  }
+  const parsed = testSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "参数不合法" }, { status: 400 });
+  }
+
+  const apiKey = await getUserApiKey(user.id, parsed.data.provider);
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: "尚未保存该供应商的 API Key" },
+      { status: 400 }
+    );
+  }
+  const provider = buildProviderWithKey(parsed.data.provider, apiKey);
+  if (!provider) {
+    return NextResponse.json({ error: "该供应商配置不完整" }, { status: 400 });
+  }
+
+  const startedAt = Date.now();
+  try {
+    const result = await generateText({
+      model: createProviderModel(provider),
+      prompt: "只回复两个字符：OK",
+      temperature: 0,
+      maxRetries: 0,
+      maxTokens: 8,
+      abortSignal: AbortSignal.timeout(15000),
+    });
+    return NextResponse.json({
+      ok: true,
+      provider: provider.id,
+      model: provider.model,
+      latencyMs: Date.now() - startedAt,
+      preview: result.text.trim().slice(0, 40),
+    });
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error))
+      .replace(/\s+/g, " ")
+      .slice(0, 160);
+    return NextResponse.json({
+      ok: false,
+      provider: provider.id,
+      latencyMs: Date.now() - startedAt,
+      error: message || "调用失败，请检查 Key 与网络",
+    });
+  }
+}

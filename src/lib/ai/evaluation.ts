@@ -147,8 +147,9 @@ export async function evaluateProvider(provider: ModelProvider): Promise<Provide
   };
 }
 
-/** 并行评测所有已配置供应商 */
-export async function evaluateAllProviders(): Promise<ProviderEvaluation[]> {
-  const providers = listProviders();
+/** 并行评测所有已配置供应商（可传入包含用户自带 Key 的供应商列表） */
+export async function evaluateAllProviders(
+  providers: ModelProvider[] = listProviders()
+): Promise<ProviderEvaluation[]> {
   return Promise.all(providers.map((provider) => evaluateProvider(provider)));
 }

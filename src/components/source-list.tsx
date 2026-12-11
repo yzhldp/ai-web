@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
-import { BookOpen, ChevronDown, Hash, ShieldAlert, ShieldCheck } from "lucide-react";
+import { BookOpen, ChevronDown, Hash, Library, ShieldAlert, ShieldCheck } from "lucide-react";
 import { verifyCitations } from "@/lib/citation";
 import type { PlanAnalysis, SourceRef, ToolTrace } from "@/lib/agent/types";
 
@@ -82,6 +82,12 @@ export const SourceList = memo(function SourceList({
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
                     {source.category}
                   </span>
+                  {source.sourceType === "resource" ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700">
+                      <Library className="h-2.5 w-2.5" />
+                      我的资源
+                    </span>
+                  ) : null}
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">· {source.heading}</p>
                 <p

@@ -58,6 +58,22 @@
 - 设置 `AI_FAILOVER_DEMO=1` 可强制首选供应商返回 401，现场演示自动切换，无需准备第二家真实密钥；
 - 个人主页可运行真实模型质量评测（结构化 JSON / Function Calling / 引用标记）。
 
+### 自带 API Key（所有页面可配置）
+
+- 每个页面左下角都有「API Key」入口，登录后可直接配置自己的模型密钥；
+- 支持 DeepSeek、智谱 GLM、通义千问、Kimi、豆包等 OpenAI 兼容平台，也可继续使用服务器环境变量；
+- Key 使用 **AES-256-GCM 加密**后入库，页面只显示后四位；接口不返回明文、不写日志；
+- 支持「保存 / 测试连接 / 删除」；删除后自动回退服务器配置；
+- 内置分步图文教程：从平台创建 Key、保存、测试到在生成页使用。
+
+### 可视化资源库（参与 RAG 检索）
+
+- 新增 `/resources` 页面，集中管理「我的资源」与「内置知识库」；
+- 支持上传 **PDF / DOCX / TXT / Markdown / CSV / JSON / PNG / JPG / WEBP / GIF**，单文件不超过 8MB；
+- 上传后自动抽取文本并切块，图片使用标题与描述作为检索文本；
+- AI 生成方案时，用户资源与 30 篇内置知识同时召回，来源面板标注「我的资源」；
+- 支持搜索、类型筛选、图片预览、原文件下载与删除。
+
 ### 多模态能力
 
 - **图片输入**：上传界面截图、手绘草图、白板照片，由视觉模型理解并注入需求；
@@ -277,6 +293,7 @@ docker compose down -v            # 停止并删除数据（谨慎）
 | `AI_FIRST_TOKEN_TIMEOUT_MS` | 否 | 流式生成首 Token 超时时间（毫秒） | `20000` |
 | `TAVILY_API_KEY` | 否 | 联网搜索工具密钥（启用 `web_search`） | 在 tavily.com 申请 |
 | `JWT_SECRET` | 是 | JWT 签名密钥（生产务必修改） | `openssl rand -base64 48` |
+| `API_KEY_ENCRYPTION_SECRET` | 否 | 用户自带 Key 的加密密钥；留空复用 `JWT_SECRET` | `openssl rand -base64 48` |
 | `MCP_API_KEY` | 否 | 外部 MCP 客户端调用 `/api/mcp` 的密钥 | 留空时使用站内登录会话 |
 | `SEED_DEMO_DATA` | 否 | 启动时初始化演示用户、项目与评论 | `true` / `false` |
 | `PORT` | 否 | 服务端口 | `3000` |
@@ -300,6 +317,11 @@ docker compose down -v            # 停止并删除数据（谨慎）
 | POST | `/api/assistant` | 悬浮助手问答（未接 AI 时返回离线提示） |
 | POST | `/api/knowledge` | 混合检索调试（返回双通道得分） |
 | GET | `/api/knowledge` | 知识库统计信息 |
+| GET/POST/DELETE | `/api/keys` | 用户自带 API Key 的摘要 / 加密保存 / 删除 |
+| POST | `/api/keys/test` | 用用户自己的 Key 发起一次最小调用验证可用性 |
+| GET/POST | `/api/resources` | 资源列表 / 上传并抽取文本切块 |
+| DELETE | `/api/resources/[id]` | 删除自己的资源 |
+| GET | `/api/resources/[id]/file` | 预览或下载自己的原始文件（需登录） |
 | GET | `/api/agent/audit` | AI 调用审计与用量统计 |
 | GET | `/api/agent/models` | 多供应商路由状态（脱敏） |
 | POST | `/api/agent/models/evaluate` | 运行模型质量评测（结构化 / 工具 / 引用） |
@@ -331,10 +353,12 @@ SSE 事件协议见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md) 与 `
 │   │   │   ├── agent/generate   # Agent SSE 接口
 │   │   │   ├── agent/audit      # 调用审计
 │   │   │   ├── knowledge/       # 知识库检索
+│   │   │   ├── keys/            # 用户自带 API Key
+│   │   │   ├── resources/       # 资源库上传 / 列表 / 文件
 │   │   │   ├── health/          # 健康检查
 │   │   │   ├── mcp/             # MCP Server（JSON-RPC 2.0）
 │   │   │   ├── chat/ plans/ comments/ auth/
-│   │   ├── login/ home/ tool/ business/ profile/ plans/[id]/ users/[id]/   # 页面
+│   │   ├── login/ home/ tool/ business/ resources/ profile/ plans/[id]/ users/[id]/   # 页面
 │   │   ├── error.tsx / loading.tsx
 │   ├── components/
 │   │   ├── plan-workspace.tsx   # 工作台（输入 + Agent 输出）
@@ -343,6 +367,8 @@ SSE 事件协议见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md) 与 `
 │   │   ├── quality-report.tsx   # 质检报告
 │   │   ├── plan-diagram.tsx     # Mermaid 架构图
 │   │   ├── knowledge-panel.tsx  # 知识库检索
+│   │   ├── resource-library.tsx # 可视化资源库
+│   │   ├── global-api-key.tsx   # 全局 API Key 配置入口
 │   │   ├── audit-panel.tsx      # AI 审计
 │   │   ├── comment-section.tsx  # 评论区 / 社区讨论
 │   │   └── ui/                  # shadcn/ui 基础组件
@@ -350,6 +376,8 @@ SSE 事件协议见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md) 与 `
 │   │   ├── agent/               # 编排器 / 提示词 / 工具 / 类型
 │   │   ├── mcp/                 # MCP JSON-RPC 服务与工具
 │   │   ├── rag/                 # 语料 / 切块 / 混合检索
+│   │   ├── resources/           # 资源文本抽取 / 切块 / 打分检索
+│   │   ├── crypto.ts            # 用户 Key 加密
 │   │   ├── plan-access.ts       # 方案与评论权限规则
 │   │   ├── safety.ts            # 安全与内容审核
 │   │   ├── audit.ts             # 审计写入
@@ -416,6 +444,7 @@ curl -b cookie.txt -H 'Content-Type: application/json' \
 - [09 评审体验指南](docs/09-评审体验指南.md)
 - [10 MCP 接入说明](docs/10-MCP接入说明.md)
 - [11 评审速览](docs/11-评审速览.md)
+- [12 自带 API Key 与资源库使用教程](docs/12-APIKey与资源库使用教程.md)
 
 ---
 

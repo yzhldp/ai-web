@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
+import { GlobalApiKeyButton } from "@/components/global-api-key";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,6 +18,8 @@ export default function RootLayout({
     <html lang="zh-CN">
       <body className="font-sans antialiased">
         {children}
+        {/* 每个页面都可见的自带 API Key 配置入口 */}
+        <GlobalApiKeyButton />
         {/* 全局 toast 提示 */}
         <Toaster position="top-center" richColors />
       </body>

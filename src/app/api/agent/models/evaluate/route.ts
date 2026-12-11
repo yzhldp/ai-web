@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { describeProviders } from "@/lib/ai/providers";
+import {
+  describeProvidersForUser,
+  resolveProvidersForUser,
+} from "@/lib/ai/user-providers";
 import { evaluateAllProviders } from "@/lib/ai/evaluation";
 import { writeAudit } from "@/lib/audit";
 
@@ -29,12 +32,15 @@ export async function POST() {
     );
   }
 
-  const status = describeProviders();
-  if (status.configuredCount === 0) {
+  const [status, providers] = await Promise.all([
+    describeProvidersForUser(user.id),
+    resolveProvidersForUser(user.id),
+  ]);
+  if (providers.length === 0) {
     return NextResponse.json(
       {
         error:
-          "未配置任何模型供应商，请设置 DEEPSEEK_API_KEY / DASHSCOPE_API_KEY / ZHIPU_API_KEY 等国内平台密钥之一",
+          "未配置任何模型供应商，请设置 DEEPSEEK_API_KEY / DASHSCOPE_API_KEY / ZHIPU_API_KEY，或在 API Key 面板中添加自己的密钥",
       },
       { status: 400 }
     );
@@ -42,7 +48,7 @@ export async function POST() {
 
   try {
     const startedAt = Date.now();
-    const results = await evaluateAllProviders();
+    const results = await evaluateAllProviders(providers);
 
     // 每个供应商写入一条审计记录，便于后续对比历史表现
     await Promise.all(

@@ -428,7 +428,7 @@ curl -b cookie.txt -H 'Content-Type: application/json' \
 | --- | --- | --- |
 | 需求与完成度 | 痛点真实、闭环完整 | 工具 / 创业双模式、五阶段 Agent、生成 → 保存 → 迭代 → 评论闭环 |
 | AI 技术深度 | RAG / Agent / 工具 / 多模态是否真实落地 | 30 篇知识库、48 条评测集、6 类检索指标、引用回查、Function Calling、MCP、视觉输入、多供应商故障转移 |
-| 工程质量 | 可测试、可部署、可维护 | 83 个单测、60% 覆盖率阈值、Playwright E2E、Prisma 迁移、CI 双 job、Docker |
+| 工程质量 | 可测试、可部署、可维护 | 105 个单测（17 个文件）、60% 覆盖率阈值、4 条 Playwright E2E、Prisma 迁移、CI 双 job、Docker |
 | 体验设计 | 响应式、状态完整、可访问 | sm / md / lg 断点、骨架屏、空态 / 错误态、键盘焦点与 aria-label |
 | 安全合规 | 输入输出治理、隐私、审计 | 注入检测、PII 脱敏、引用校验、限流、审计日志、AI 生成声明 |
 | 材料表达 | 文档、演示、答辩 | README 架构图、[评审速览](docs/11-评审速览.md)、评分点对照、演示脚本 |

@@ -223,20 +223,33 @@ export function getProviderCatalog(): ProviderCatalogItem[] {
  */
 export function buildProviderWithKey(
   providerId: string,
-  apiKey: string
+  apiKey: string,
+  overrides: { baseURL?: string | null; model?: string | null } = {}
 ): ModelProvider | null {
   const preset = PRESETS.find((item) => item.id === providerId);
   if (!preset || !apiKey.trim()) return null;
-  if (preset.requiredEnv && !process.env[preset.requiredEnv]) return null;
-  if (preset.id === "custom" && !process.env.CUSTOM_BASE_URL) return null;
+
+  const baseURL =
+    overrides.baseURL?.trim() ||
+    (preset.baseURLEnv && process.env[preset.baseURLEnv]) ||
+    preset.defaultBaseURL;
+  const model =
+    overrides.model?.trim() ||
+    process.env[preset.modelEnv] ||
+    preset.defaultModel;
+
+  if (!baseURL || !/^https?:\/\//i.test(baseURL)) return null;
+  if (!model) return null;
+  if (preset.requiredEnv && !process.env[preset.requiredEnv] && !overrides.baseURL?.trim()) {
+    return null;
+  }
 
   return {
     id: preset.id,
     label: preset.label,
-    baseURL:
-      (preset.baseURLEnv && process.env[preset.baseURLEnv]) || preset.defaultBaseURL,
+    baseURL,
     apiKey: apiKey.trim(),
-    model: process.env[preset.modelEnv] || preset.defaultModel,
+    model,
   };
 }
 

@@ -20,7 +20,16 @@ import {
 export interface UserKeySummary {
   provider: string;
   hint: string;
+  baseURL: string | null;
+  model: string | null;
+  enabled: boolean;
   updatedAt: string;
+}
+
+export interface UserKeyRecord {
+  apiKey: string;
+  baseURL: string | null;
+  model: string | null;
 }
 
 /** 读取用户密钥摘要（不含明文），用于配置界面 */
@@ -28,25 +37,46 @@ export async function getUserKeySummaries(userId: string): Promise<UserKeySummar
   const rows = await prisma.userApiKey.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
-    select: { provider: true, hint: true, updatedAt: true },
+    select: {
+      provider: true,
+      hint: true,
+      baseURL: true,
+      model: true,
+      enabled: true,
+      updatedAt: true,
+    },
   });
   return rows.map((row) => ({
     provider: row.provider,
     hint: row.hint,
+    baseURL: row.baseURL,
+    model: row.model,
+    enabled: row.enabled,
     updatedAt: row.updatedAt.toISOString(),
   }));
 }
 
 /** 解密用户全部密钥；单条损坏时跳过，不影响其他供应商 */
-export async function getUserApiKeys(userId: string): Promise<Map<string, string>> {
+export async function getUserApiKeys(
+  userId: string
+): Promise<Map<string, UserKeyRecord>> {
   const rows = await prisma.userApiKey.findMany({
-    where: { userId },
-    select: { provider: true, encryptedKey: true },
+    where: { userId, enabled: true },
+    select: {
+      provider: true,
+      encryptedKey: true,
+      baseURL: true,
+      model: true,
+    },
   });
-  const result = new Map<string, string>();
+  const result = new Map<string, UserKeyRecord>();
   for (const row of rows) {
     try {
-      result.set(row.provider, decryptSecret(row.encryptedKey));
+      result.set(row.provider, {
+        apiKey: decryptSecret(row.encryptedKey),
+        baseURL: row.baseURL,
+        model: row.model,
+      });
     } catch (error) {
       console.warn(`[user-keys] 无法解密 ${row.provider} 的密钥，请用户重新配置`, error);
     }
@@ -58,13 +88,17 @@ export async function getUserApiKeys(userId: string): Promise<Map<string, string
 export async function getUserApiKey(
   userId: string,
   provider: string
-): Promise<string | null> {
+): Promise<UserKeyRecord | null> {
   const row = await prisma.userApiKey.findUnique({
     where: { userId_provider: { userId, provider } },
   });
   if (!row) return null;
   try {
-    return decryptSecret(row.encryptedKey);
+    return {
+      apiKey: decryptSecret(row.encryptedKey),
+      baseURL: row.baseURL,
+      model: row.model,
+    };
   } catch {
     return null;
   }
@@ -79,16 +113,16 @@ export async function resolveProvidersForUser(
   const userKeys = await getUserApiKeys(userId);
 
   const replaced = base.map((provider) => {
-    const userKey = userKeys.get(provider.id);
-    if (!userKey) return provider;
-    return buildProviderWithKey(provider.id, userKey) ?? provider;
+    const record = userKeys.get(provider.id);
+    if (!record) return provider;
+    return buildProviderWithKey(provider.id, record.apiKey, record) ?? provider;
   });
 
   const baseIds = new Set(replaced.map((provider) => provider.id));
   const extra: ModelProvider[] = [];
-  for (const [providerId, key] of userKeys) {
+  for (const [providerId, record] of userKeys) {
     if (baseIds.has(providerId)) continue;
-    const provider = buildProviderWithKey(providerId, key);
+    const provider = buildProviderWithKey(providerId, record.apiKey, record);
     if (provider) extra.push(provider);
   }
 
@@ -107,7 +141,8 @@ export async function resolveProvidersForUser(
 export async function describeProvidersForUser(userId: string) {
   const base = describeProviders();
   const keys = await getUserKeySummaries(userId);
-  const userKeyIds = new Set(keys.map((item) => item.provider));
+  const enabledKeys = keys.filter((item) => item.enabled);
+  const userKeyIds = new Set(enabledKeys.map((item) => item.provider));
   const active = await resolveProvidersForUser(userId);
   const activeIds = new Set(active.map((provider) => provider.id));
 
@@ -123,7 +158,7 @@ export async function describeProvidersForUser(userId: string) {
     ...base,
     primaryProvider: active[0]?.id ?? null,
     configuredCount: providers.filter((provider) => provider.enabled).length,
-    userKeyCount: keys.length,
+    userKeyCount: enabledKeys.length,
     userKeys: keys,
     providers,
   };

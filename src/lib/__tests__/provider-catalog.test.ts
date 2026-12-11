@@ -28,11 +28,14 @@ describe("provider catalog and user keys", () => {
     expect(buildProviderWithKey("deepseek", "   ")).toBe(null);
   });
 
-  it("requires a base URL for the custom provider", () => {
+  it("supports custom base URL and model overrides", () => {
     expect(buildProviderWithKey("custom", "key")).toBe(null);
-    process.env.CUSTOM_BASE_URL = "https://api.example.com/v1";
-    expect(buildProviderWithKey("custom", "key")?.baseURL).toBe(
-      "https://api.example.com/v1"
-    );
+
+    const provider = buildProviderWithKey("custom", "key", {
+      baseURL: "https://api.example.com/v1",
+      model: "my-model",
+    });
+    expect(provider?.baseURL).toBe("https://api.example.com/v1");
+    expect(provider?.model).toBe("my-model");
   });
 });

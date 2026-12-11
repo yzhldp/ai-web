@@ -43,11 +43,25 @@ afterEach(() => {
 describe("user provider resolution", () => {
   it("returns key summaries without plaintext", async () => {
     prismaMock.userApiKey.findMany.mockResolvedValue([
-      { provider: "zhipu", hint: "c8f...abcd", updatedAt: new Date("2026-01-01") },
+      {
+        provider: "zhipu",
+        hint: "c8f...abcd",
+        baseURL: null,
+        model: "glm-4-flash",
+        enabled: true,
+        updatedAt: new Date("2026-01-01"),
+      },
     ]);
     const keys = await getUserKeySummaries("u1");
     expect(keys).toEqual([
-      { provider: "zhipu", hint: "c8f...abcd", updatedAt: "2026-01-01T00:00:00.000Z" },
+      {
+        provider: "zhipu",
+        hint: "c8f...abcd",
+        baseURL: null,
+        model: "glm-4-flash",
+        enabled: true,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
     ]);
   });
 
@@ -56,15 +70,21 @@ describe("user provider resolution", () => {
       { provider: "qwen", encryptedKey: "enc:user-qwen-key" },
     ]);
     const keys = await getUserApiKeys("u1");
-    expect(keys.get("qwen")).toBe("user-qwen-key");
+    expect(keys.get("qwen")?.apiKey).toBe("user-qwen-key");
   });
 
-  it("reads a single decrypted key", async () => {
+  it("reads a single decrypted key with overrides", async () => {
     prismaMock.userApiKey.findUnique.mockResolvedValue({
-      provider: "deepseek",
-      encryptedKey: "enc:user-deepseek",
+      provider: "custom",
+      encryptedKey: "enc:user-custom",
+      baseURL: "https://api.example.com/v1",
+      model: "my-model",
     });
-    expect(await getUserApiKey("u1", "deepseek")).toBe("user-deepseek");
+    expect(await getUserApiKey("u1", "custom")).toEqual({
+      apiKey: "user-custom",
+      baseURL: "https://api.example.com/v1",
+      model: "my-model",
+    });
 
     prismaMock.userApiKey.findUnique.mockResolvedValue(null);
     expect(await getUserApiKey("u1", "zhipu")).toBe(null);
@@ -95,6 +115,9 @@ describe("user provider resolution", () => {
         provider: "qwen",
         encryptedKey: "enc:user-qwen-key",
         hint: "sk-...abcd",
+        baseURL: null,
+        model: null,
+        enabled: true,
         updatedAt: new Date("2026-01-01"),
       },
     ]);

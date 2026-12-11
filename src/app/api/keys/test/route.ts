@@ -38,14 +38,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "参数不合法" }, { status: 400 });
   }
 
-  const apiKey = await getUserApiKey(user.id, parsed.data.provider);
-  if (!apiKey) {
+  const record = await getUserApiKey(user.id, parsed.data.provider);
+  if (!record) {
     return NextResponse.json(
       { error: "尚未保存该供应商的 API Key" },
       { status: 400 }
     );
   }
-  const provider = buildProviderWithKey(parsed.data.provider, apiKey);
+  const provider = buildProviderWithKey(
+    parsed.data.provider,
+    record.apiKey,
+    record
+  );
   if (!provider) {
     return NextResponse.json({ error: "该供应商配置不完整" }, { status: 400 });
   }

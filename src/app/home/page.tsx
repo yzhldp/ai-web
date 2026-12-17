@@ -3,6 +3,7 @@ import { Wrench, Briefcase, MessageSquare, Users } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
+import { UserAvatar } from "@/components/user-avatar";
 import { prisma } from "@/lib/db";
 
 // 社区精选依赖数据库实时数据，禁用静态预渲染
@@ -32,7 +33,7 @@ export default async function HomePage() {
       mode: true,
       content: true,
       updatedAt: true,
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
       _count: { select: { comments: true } },
     },
   });
@@ -99,8 +100,13 @@ export default async function HomePage() {
                     <div className="flex items-center justify-between border-t pt-3">
                       <Link
                         href={`/users/${plan.user.id}`}
-                        className="text-sm font-medium text-primary hover:underline"
+                        className="flex items-center gap-2 text-sm font-medium text-primary hover:underline"
                       >
+                        <UserAvatar
+                          user={plan.user}
+                          className="h-6 w-6"
+                          fallbackClassName="text-[10px]"
+                        />
                         {author}
                       </Link>
                       <Link

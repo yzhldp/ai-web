@@ -20,11 +20,11 @@ export async function GET(
   const plan = await prisma.projectPlan.findUnique({
     where: { id: params.id },
     include: {
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
       comments: {
         orderBy: { createdAt: "asc" },
         include: {
-          user: { select: { id: true, username: true, nickname: true } },
+          user: { select: { id: true, username: true, nickname: true, avatar: true } },
         },
       },
     },

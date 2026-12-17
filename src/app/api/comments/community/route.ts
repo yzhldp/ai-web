@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     orderBy: { createdAt: "desc" },
     take: limit,
     include: {
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
       plan: { select: { id: true, mode: true } },
       _count: { select: { likes: true, favorites: true } },
       likes: { where: { userId: user.id }, select: { id: true } },

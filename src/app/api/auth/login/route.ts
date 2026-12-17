@@ -54,7 +54,12 @@ export async function POST(request: Request) {
     const token = await signToken({ uid: user.id, username: user.username });
 
     const response = NextResponse.json({
-      user: { id: user.id, username: user.username, nickname: user.nickname },
+      user: {
+        id: user.id,
+        username: user.username,
+        nickname: user.nickname,
+        avatar: user.avatar,
+      },
     });
 
     response.cookies.set(AUTH_COOKIE, token, {

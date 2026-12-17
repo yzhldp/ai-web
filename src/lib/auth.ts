@@ -64,6 +64,7 @@ export async function getCurrentUser() {
       id: true,
       username: true,
       nickname: true,
+      avatar: true,
       createdAt: true,
       updatedAt: true,
     },

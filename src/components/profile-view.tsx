@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
-import { compressAvatarFile } from "@/lib/image";
+import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -104,9 +104,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   // 昵称编辑
   const [editing, setEditing] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(initialUser.nickname ?? "");
-  // 头像上传
+  // 头像上传（选择图片后先裁剪编辑，再确认上传）
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
 
   // 方案列表
   const [toolPlans, setToolPlans] = useState<PlanItem[]>([]);
@@ -194,8 +196,8 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     }
   }
 
-  /** 选择本地图片并上传头像 */
-  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  /** 选择本地图片，打开裁剪编辑弹窗 */
+  function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -209,9 +211,14 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       return;
     }
 
+    setCropFile(file);
+    setCropOpen(true);
+  }
+
+  /** 上传裁剪后的头像，返回是否成功 */
+  async function handleCropConfirm(blob: Blob): Promise<boolean> {
     setAvatarUploading(true);
     try {
-      const blob = await compressAvatarFile(file);
       const form = new FormData();
       form.append("file", blob, "avatar.jpg");
       const res = await fetch("/api/auth/me/avatar", {
@@ -221,13 +228,15 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "头像上传失败");
-        return;
+        return false;
       }
       setUser((prev) => ({ ...prev, ...data.user }));
       window.dispatchEvent(new Event("profile-updated"));
       toast.success("头像已更新");
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "头像处理失败");
+      return false;
     } finally {
       setAvatarUploading(false);
     }
@@ -561,7 +570,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
           />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          支持 JPG / PNG / WEBP / GIF 本地上传，建议使用 1:1 正方形图片
+          支持 JPG / PNG / WEBP / GIF 本地上传，选择后可拖动裁剪、缩放与旋转
         </p>
 
         {/* 昵称 / 账号 */}
@@ -718,6 +727,25 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* 头像裁剪编辑弹窗 */}
+      <AvatarCropDialog
+        open={cropOpen}
+        file={cropFile}
+        uploading={avatarUploading}
+        onOpenChange={(open) => {
+          setCropOpen(open);
+          if (!open) setCropFile(null);
+        }}
+        onConfirm={async (blob) => {
+          const ok = await handleCropConfirm(blob);
+          if (ok) {
+            setCropOpen(false);
+            setCropFile(null);
+          }
+          return ok;
+        }}
+      />
 
       {/* 退出登录 */}
       <div className="mt-12 flex justify-center">

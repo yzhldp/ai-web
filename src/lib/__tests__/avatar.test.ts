@@ -5,6 +5,11 @@ import {
   detectAvatarMime,
   validateAvatarFile,
 } from "@/lib/avatar";
+import {
+  clampCropState,
+  coverScale,
+  rotatedDimensions,
+} from "@/lib/avatar-crop";
 
 function withHeader(header: number[], length = 16) {
   const bytes = new Uint8Array(length);
@@ -83,5 +88,51 @@ describe("buildAvatarUrl", () => {
     expect(buildAvatarUrl("user-1", 1700000000000)).toBe(
       "/api/users/user-1/avatar?v=1700000000000"
     );
+  });
+});
+
+describe("avatar crop geometry", () => {
+  it("旋转 90° / 270° 时交换宽高", () => {
+    expect(rotatedDimensions(400, 200, 0)).toEqual({ width: 400, height: 200 });
+    expect(rotatedDimensions(400, 200, 90)).toEqual({ width: 200, height: 400 });
+    expect(rotatedDimensions(400, 200, 270)).toEqual({ width: 200, height: 400 });
+    expect(rotatedDimensions(400, 200, 180)).toEqual({ width: 400, height: 200 });
+  });
+
+  it("按 cover 方式计算铺满正方形视口的比例", () => {
+    expect(coverScale(400, 200, 0, 320)).toBeCloseTo(1.6);
+    expect(coverScale(400, 200, 90, 320)).toBeCloseTo(1.6);
+  });
+
+  it("限制缩放范围并约束拖动偏移不露出空白", () => {
+    const zoomedOut = clampCropState(
+      { zoom: 0.2, offsetX: 999, offsetY: 999, rotation: 0 },
+      400,
+      200,
+      320
+    );
+    expect(zoomedOut.zoom).toBe(1);
+    expect(zoomedOut.offsetX).toBeCloseTo(160);
+    expect(zoomedOut.offsetY).toBeCloseTo(0);
+
+    const zoomedIn = clampCropState(
+      { zoom: 5, offsetX: -999, offsetY: -999, rotation: 0 },
+      400,
+      200,
+      320
+    );
+    expect(zoomedIn.zoom).toBe(3);
+    // 缩放 3 倍后：宽度 400*1.6*3=1920，可偏移 800；高度 200*1.6*3=960，可偏移 320
+    expect(zoomedIn.offsetX).toBeCloseTo(-800);
+    expect(zoomedIn.offsetY).toBeCloseTo(-320);
+
+    const rotated = clampCropState(
+      { zoom: 1, offsetX: 999, offsetY: 999, rotation: 90 },
+      400,
+      200,
+      320
+    );
+    expect(rotated.offsetX).toBeCloseTo(0);
+    expect(rotated.offsetY).toBeCloseTo(160);
   });
 });

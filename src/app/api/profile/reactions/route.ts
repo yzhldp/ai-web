@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   };
 
   const commentInclude = {
-    user: { select: { id: true, username: true, nickname: true } },
+    user: { select: { id: true, username: true, nickname: true, avatar: true } },
     plan: { select: { id: true, mode: true, visibility: true } },
     parent: { select: { user: { select: { username: true, nickname: true } } } },
     _count: { select: { likes: true, favorites: true } },

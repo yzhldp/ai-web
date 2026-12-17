@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { UserAvatar, type AvatarUser } from "@/components/user-avatar";
 
 const NAV_ITEMS = [
   { href: "/home", label: "首页", icon: Home },
@@ -25,6 +26,31 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [user, setUser] = useState<AvatarUser | null>(null);
+
+  // 加载当前用户信息（头像 / 昵称），个人资料更新后实时刷新
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadUser() {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data.user) setUser(data.user);
+      } catch {
+        // 导航栏用户信息加载失败不影响页面使用
+      }
+    }
+
+    void loadUser();
+    const handler = () => void loadUser();
+    window.addEventListener("profile-updated", handler);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("profile-updated", handler);
+    };
+  }, [pathname]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -79,17 +105,36 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* 退出按钮 */}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="text-muted-foreground"
-        >
-          <LogOut className="h-4 w-4" />
-          <span className="hidden sm:inline">退出</span>
-        </Button>
+        {/* 当前用户 + 退出按钮 */}
+        <div className="flex items-center gap-1 sm:gap-2">
+          {user && (
+            <Link
+              href="/profile"
+              aria-label="查看个人主页"
+              title="查看个人主页"
+              className="flex items-center gap-2 rounded-full p-0.5 pr-1 transition-colors hover:bg-muted sm:pr-2"
+            >
+              <UserAvatar
+                user={user}
+                className="h-8 w-8"
+                fallbackClassName="text-xs"
+              />
+              <span className="hidden max-w-[8rem] truncate text-sm font-medium sm:inline">
+                {user.nickname || user.username}
+              </span>
+            </Link>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="text-muted-foreground"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">退出</span>
+          </Button>
+        </div>
       </div>
 
       {/* 移动端底部导航 */}

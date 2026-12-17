@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -19,9 +19,12 @@ import {
   ExternalLink,
   Heart,
   Bookmark,
+  Camera,
+  Loader2,
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/user-avatar";
+import { compressAvatarFile } from "@/lib/image";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -39,6 +42,7 @@ interface UserInfo {
   id: string;
   username: string;
   nickname: string | null;
+  avatar?: string | null;
 }
 
 interface PlanItem {
@@ -59,7 +63,12 @@ interface ReactionItem {
   content: string;
   createdAt: string;
   reactedAt: string;
-  user: { id: string; username: string; nickname: string | null };
+  user: {
+    id: string;
+    username: string;
+    nickname: string | null;
+    avatar?: string | null;
+  };
   plan: { id: string; mode: string; visibility: string };
   replyTo: string | null;
   likeCount: number;
@@ -95,6 +104,9 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   // 昵称编辑
   const [editing, setEditing] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(initialUser.nickname ?? "");
+  // 头像上传
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   // 方案列表
   const [toolPlans, setToolPlans] = useState<PlanItem[]>([]);
@@ -175,9 +187,70 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       }
       setUser(data.user);
       setEditing(false);
+      window.dispatchEvent(new Event("profile-updated"));
       toast.success("昵称已更新");
     } catch {
       toast.error("网络异常，请重试");
+    }
+  }
+
+  /** 选择本地图片并上传头像 */
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("请选择 JPG、PNG、WEBP 或 GIF 图片");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("图片不能超过 10MB");
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const blob = await compressAvatarFile(file);
+      const form = new FormData();
+      form.append("file", blob, "avatar.jpg");
+      const res = await fetch("/api/auth/me/avatar", {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "头像上传失败");
+        return;
+      }
+      setUser((prev) => ({ ...prev, ...data.user }));
+      window.dispatchEvent(new Event("profile-updated"));
+      toast.success("头像已更新");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "头像处理失败");
+    } finally {
+      setAvatarUploading(false);
+    }
+  }
+
+  /** 移除头像，恢复文字头像 */
+  async function handleRemoveAvatar() {
+    if (!user.avatar || avatarUploading) return;
+    setAvatarUploading(true);
+    try {
+      const res = await fetch("/api/auth/me/avatar", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "移除头像失败");
+        return;
+      }
+      setUser((prev) => ({ ...prev, ...data.user }));
+      window.dispatchEvent(new Event("profile-updated"));
+      toast.success("已恢复默认文字头像");
+    } catch {
+      toast.error("网络异常，请重试");
+    } finally {
+      setAvatarUploading(false);
     }
   }
 
@@ -394,13 +467,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                 href={`/users/${item.user.id}`}
                 className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary"
               >
-                <Avatar className="h-5 w-5">
-                  <AvatarFallback className="text-[10px]">
-                    {(item.user.nickname || item.user.username)
-                      .charAt(0)
-                      .toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <UserAvatar
+                  user={item.user}
+                  className="h-5 w-5"
+                  fallbackClassName="text-[10px]"
+                />
                 {item.user.nickname || item.user.username}
               </Link>
               <span>{type === "like" ? "点赞了评论" : "收藏了评论"}</span>
@@ -440,11 +511,58 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-24">
       {/* 用户信息区 */}
       <div className="mb-8 flex flex-col items-center rounded-2xl border bg-white/70 p-8 backdrop-blur">
-        <Avatar className="h-20 w-20 text-3xl">
-          <AvatarFallback className="bg-gradient-to-br from-blue-600 to-cyan-500 text-3xl font-bold">
-            {(user.nickname || user.username).charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
+        <div className="relative">
+          <UserAvatar
+            user={user}
+            className="h-24 w-24 text-3xl"
+            fallbackClassName="bg-gradient-to-br from-blue-600 to-cyan-500 text-3xl font-bold"
+          />
+          {avatarUploading && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </span>
+          )}
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            onClick={() => avatarInputRef.current?.click()}
+            disabled={avatarUploading}
+          >
+            {avatarUploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Camera className="h-3.5 w-3.5" />
+            )}
+            {avatarUploading ? "上传中..." : "更换头像"}
+          </Button>
+          {user.avatar && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-muted-foreground"
+              onClick={handleRemoveAvatar}
+              disabled={avatarUploading}
+            >
+              移除头像
+            </Button>
+          )}
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="sr-only"
+            aria-label="选择头像图片"
+            onChange={handleAvatarSelect}
+          />
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          支持 JPG / PNG / WEBP / GIF 本地上传，建议使用 1:1 正方形图片
+        </p>
 
         {/* 昵称 / 账号 */}
         <div className="mt-3 flex items-center gap-2">
@@ -453,7 +571,18 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
               <Input
                 value={nicknameInput}
                 onChange={(e) => setNicknameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSaveNickname();
+                  } else if (e.key === "Escape") {
+                    setEditing(false);
+                    setNicknameInput(user.nickname ?? "");
+                  }
+                }}
                 placeholder="输入昵称"
+                aria-label="昵称输入框"
+                maxLength={20}
                 className="h-9 w-40"
                 autoFocus
               />
@@ -478,10 +607,12 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                 setNicknameInput(user.nickname ?? "");
                 setEditing(true);
               }}
-              className="group flex items-center gap-1 text-xl font-bold"
+              aria-label="编辑昵称"
+              title="点击修改昵称"
+              className="group flex items-center gap-1.5 rounded-md px-2 py-1 text-xl font-bold transition-colors hover:bg-muted/60"
             >
               {user.nickname || "点击设置昵称"}
-              <Pencil className="h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              <Pencil className="h-4 w-4 text-muted-foreground opacity-70 transition-opacity group-hover:opacity-100" />
             </button>
           )}
         </div>

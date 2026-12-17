@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     where: { planId },
     orderBy: { createdAt: "asc" },
     include: {
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
       parent: {
         select: {
           id: true,
@@ -167,7 +167,7 @@ export async function POST(request: Request) {
       content,
     },
     include: {
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
     },
   });
 

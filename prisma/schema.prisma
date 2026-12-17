@@ -18,6 +18,7 @@ model User {
   username  String   @unique // 账号（唯一，1-20位）
   password  String // 密码哈希（bcryptjs 加密）
   nickname  String? // 昵称（可选）
+  avatar    String? // 头像访问地址（带版本参数，用于上传后刷新缓存）
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -28,6 +29,17 @@ model User {
   auditLogs        AiAuditLog[]
   apiKeys          UserApiKey[]
   resources        Resource[]
+  avatarFile       UserAvatar?
+}
+
+/// 用户头像文件（与 User 一对一，避免用户基础查询携带二进制大字段）
+model UserAvatar {
+  userId    String   @id
+  mimeType  String // 图片 MIME 类型（JPG / PNG / WEBP / GIF）
+  data      Bytes // 头像二进制数据
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// 项目方案表

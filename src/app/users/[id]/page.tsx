@@ -9,7 +9,7 @@ import {
   Settings,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/user-avatar";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
@@ -52,6 +52,7 @@ export default async function UserProfilePage({
       id: true,
       username: true,
       nickname: true,
+      avatar: true,
       createdAt: true,
     },
   });
@@ -89,11 +90,11 @@ export default async function UserProfilePage({
 
         {/* 用户信息 */}
         <div className="mb-8 flex flex-col items-center rounded-2xl border bg-white/70 p-8 text-center backdrop-blur">
-          <Avatar className="h-20 w-20 text-3xl">
-            <AvatarFallback className="bg-gradient-to-br from-blue-600 to-cyan-500 text-3xl font-bold">
-              {displayName.charAt(0).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
+          <UserAvatar
+            user={user}
+            className="h-24 w-24 text-3xl"
+            fallbackClassName="bg-gradient-to-br from-blue-600 to-cyan-500 text-3xl font-bold"
+          />
           <h1 className="mt-3 text-xl font-bold">{displayName}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             账号：{user.username} · 加入于{" "}

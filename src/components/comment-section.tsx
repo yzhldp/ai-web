@@ -14,14 +14,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/user-avatar";
 
 interface CommentItem {
   id: string;
   content: string;
   createdAt: string;
   parentId?: string | null;
-  user: { id: string; username: string; nickname: string | null };
+  user: {
+    id: string;
+    username: string;
+    nickname: string | null;
+    avatar?: string | null;
+  };
   /** 社区讨论流中附带所属方案信息 */
   plan?: { id: string; mode: string };
   /** 当前用户是否可删除（评论作者或方案作者） */
@@ -75,11 +80,11 @@ function CommentRow({
         title="查看个人主页"
         className="shrink-0 rounded-full ring-offset-2 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <Avatar className="h-9 w-9">
-          <AvatarFallback className="text-sm">
-            {displayName(comment.user).charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
+        <UserAvatar
+          user={comment.user}
+          className="h-9 w-9"
+          fallbackClassName="text-sm"
+        />
       </Link>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">

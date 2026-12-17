@@ -138,6 +138,48 @@ test("生成流程可流式渲染方案与模型调用链路", async ({ page }) 
   await expect(page.getByText("401 Unauthorized", { exact: false })).toBeVisible();
 });
 
+test("个人主页支持更换头像与昵称", async ({ page }) => {
+  await login(page);
+  await page.goto("/profile");
+
+  // 修改昵称
+  await page.getByRole("button", { name: "编辑昵称" }).click();
+  await page.getByLabel("昵称输入框").fill("E2E 昵称");
+  await page.getByRole("button", { name: "保存昵称" }).click();
+  await expect(page.getByRole("button", { name: "编辑昵称" })).toContainText(
+    "E2E 昵称"
+  );
+
+  // 本地上传头像（1x1 PNG）
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  await page
+    .getByLabel("选择头像图片")
+    .setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByAltText("E2E 昵称 的头像").first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // 刷新后昵称与头像仍然保留
+  await page.reload();
+  await expect(page.getByRole("button", { name: "编辑昵称" })).toContainText(
+    "E2E 昵称"
+  );
+  await expect(page.getByAltText("E2E 昵称 的头像").first()).toBeVisible();
+
+  // 清理：恢复默认昵称与文字头像，避免影响其它用例
+  await page.getByRole("button", { name: "移除头像" }).click();
+  await expect(page.getByRole("button", { name: "移除头像" })).toHaveCount(0);
+  await page.getByRole("button", { name: "编辑昵称" }).click();
+  await page.getByLabel("昵称输入框").fill("");
+  await page.getByRole("button", { name: "保存昵称" }).click();
+  await expect(page.getByRole("button", { name: "编辑昵称" })).toContainText(
+    "点击设置昵称"
+  );
+});
+
 test("生成的方案会保存并可在详情页查看", async ({ page }) => {
   await login(page);
   await generatePlan(page);

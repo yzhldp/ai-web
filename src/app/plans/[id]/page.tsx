@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Wrench, Briefcase, Globe, Lock } from "lucide-react";
 import { Navbar } from "@/components/navbar";
+import { UserAvatar } from "@/components/user-avatar";
 import { Markdown } from "@/components/markdown";
 import { PlanDiagram } from "@/components/plan-diagram";
 import { QualityReportView } from "@/components/quality-report";
@@ -40,7 +41,7 @@ export default async function PlanDetailPage({
   const plan = await prisma.projectPlan.findUnique({
     where: { id: params.id },
     include: {
-      user: { select: { id: true, username: true, nickname: true } },
+      user: { select: { id: true, username: true, nickname: true, avatar: true } },
     },
   });
 
@@ -106,12 +107,17 @@ export default async function PlanDetailPage({
                   {isPublic ? "公开" : "私有"}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
                 作者：
                 <Link
                   href={`/users/${plan.user.id}`}
-                  className="hover:text-foreground hover:underline"
+                  className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
                 >
+                  <UserAvatar
+                    user={plan.user}
+                    className="h-5 w-5"
+                    fallbackClassName="text-[10px]"
+                  />
                   {authorName}
                 </Link>
                 {" · "}更新于{" "}

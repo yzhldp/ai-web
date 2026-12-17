@@ -158,6 +158,12 @@ test("个人主页支持更换头像与昵称", async ({ page }) => {
   await page
     .getByLabel("选择头像图片")
     .setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: png });
+  // 先进入裁剪编辑弹窗，调整后再确认上传
+  await expect(page.getByText("编辑头像")).toBeVisible();
+  await expect(page.getByLabel("头像裁剪预览")).toBeVisible();
+  await page.getByRole("button", { name: "向右旋转" }).click();
+  await page.getByRole("button", { name: "确认使用" }).click();
+  await expect(page.getByText("编辑头像")).toHaveCount(0);
   await expect(page.getByAltText("E2E 昵称 的头像").first()).toBeVisible({
     timeout: 15_000,
   });

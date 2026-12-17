@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { useLanguage } from "@/components/language-provider";
 import {
   Brain,
   BookOpen,
@@ -43,6 +44,7 @@ function formatDuration(ms?: number) {
  * 展示五个阶段的实时状态与耗时，让生成过程可观测、可解释。
  */
 export const AgentTimeline = memo(function AgentTimeline({ stages }: { stages: StageView[] }) {
+  const { t } = useLanguage();
   return (
     <div className="rounded-xl border bg-muted/30 p-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
@@ -96,7 +98,7 @@ export const AgentTimeline = memo(function AgentTimeline({ stages }: { stages: S
                       running ? "text-primary" : done ? "text-foreground" : "text-muted-foreground"
                     }`}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </span>
                   {item.durationMs ? (
                     <span className="text-[10px] text-muted-foreground">

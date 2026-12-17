@@ -1,4 +1,7 @@
+"use client";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useLanguage } from "@/components/language-provider";
 import { cn } from "@/lib/utils";
 
 export interface AvatarUser {
@@ -31,6 +34,7 @@ export function UserAvatar({
   fallbackClassName?: string;
   alt?: string;
 }) {
+  const { t } = useLanguage();
   const name = getDisplayName(user);
   return (
     <Avatar className={cn("h-9 w-9", className)}>
@@ -38,7 +42,7 @@ export function UserAvatar({
         <AvatarImage
           key={user.avatar}
           src={user.avatar}
-          alt={alt ?? `${name} 的头像`}
+          alt={alt ?? t("{name} 的头像", { name })}
           className="object-cover"
         />
       ) : null}

@@ -9,13 +9,15 @@ import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library } from "lucide
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { UserAvatar, type AvatarUser } from "@/components/user-avatar";
+import { SettingsControls } from "@/components/settings-controls";
+import { useLanguage } from "@/components/language-provider";
 
 const NAV_ITEMS = [
-  { href: "/home", label: "首页", icon: Home },
-  { href: "/tool", label: "工具创新", icon: Wrench },
-  { href: "/business", label: "创业创新", icon: Briefcase },
-  { href: "/resources", label: "资源库", icon: Library },
-  { href: "/profile", label: "个人主页", icon: User },
+  { href: "/home", label: "首页", shortEn: "Home", icon: Home },
+  { href: "/tool", label: "工具创新", shortEn: "Tools", icon: Wrench },
+  { href: "/business", label: "创业创新", shortEn: "Startup", icon: Briefcase },
+  { href: "/resources", label: "资源库", shortEn: "Library", icon: Library },
+  { href: "/profile", label: "个人主页", shortEn: "Profile", icon: User },
 ];
 
 /**
@@ -25,6 +27,7 @@ const NAV_ITEMS = [
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [loggingOut, setLoggingOut] = useState(false);
   const [user, setUser] = useState<AvatarUser | null>(null);
 
@@ -56,11 +59,11 @@ export function Navbar() {
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      toast.success("已退出登录");
+      toast.success(t("已退出登录"));
       router.push("/login");
       router.refresh();
     } catch {
-      toast.error("退出失败，请重试");
+      toast.error(t("退出失败，请重试"));
       setLoggingOut(false);
     }
   }
@@ -73,11 +76,13 @@ export function Navbar() {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 text-white">
             <Sparkles className="h-5 w-5" />
           </div>
-          <span className="text-lg font-bold">创意雏形合成助手</span>
+          <span className="hidden text-lg font-bold sm:inline">
+            {t("创意雏形合成助手")}
+          </span>
         </Link>
 
         {/* 导航项 */}
-        <nav aria-label="主导航" className="hidden items-center gap-1 md:flex">
+        <nav aria-label={t("主导航")} className="hidden items-center gap-1 md:flex">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             return (
@@ -92,7 +97,7 @@ export function Navbar() {
                 )}
               >
                 <item.icon className="h-4 w-4" />
-                {item.label}
+                {t(item.label)}
                 {active && (
                   <motion.div
                     layoutId="nav-active"
@@ -105,13 +110,14 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* 当前用户 + 退出按钮 */}
+        {/* 主题 / 语言 / 当前用户 / 退出按钮 */}
         <div className="flex items-center gap-1 sm:gap-2">
+          <SettingsControls />
           {user && (
             <Link
               href="/profile"
-              aria-label="查看个人主页"
-              title="查看个人主页"
+              aria-label={t("查看个人主页")}
+              title={t("查看个人主页")}
               className="flex items-center gap-2 rounded-full p-0.5 pr-1 transition-colors hover:bg-muted sm:pr-2"
             >
               <UserAvatar
@@ -132,13 +138,13 @@ export function Navbar() {
             className="text-muted-foreground"
           >
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">退出</span>
+            <span className="hidden sm:inline">{t("退出")}</span>
           </Button>
         </div>
       </div>
 
       {/* 移动端底部导航 */}
-      <nav aria-label="移动端导航" className="flex items-center justify-around border-t py-2 md:hidden">
+      <nav aria-label={t("移动端导航")} className="flex items-center justify-around border-t py-2 md:hidden">
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href;
           return (
@@ -151,7 +157,7 @@ export function Navbar() {
               )}
             >
               <item.icon className="h-5 w-5" />
-              {item.label}
+              {lang === "en" ? item.shortEn : item.label}
             </Link>
           );
         })}

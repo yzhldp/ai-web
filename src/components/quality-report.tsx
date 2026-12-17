@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { Lightbulb, Timer, Cpu, AlertTriangle } from "lucide-react";
 import type { AgentUsage, QualityReport } from "@/lib/agent/types";
+import { useLanguage } from "@/components/language-provider";
 
 function scoreColor(score: number) {
   if (score >= 85) return "bg-emerald-500";
@@ -26,10 +27,11 @@ export const QualityReportView = memo(function QualityReportView({
   latencyMs?: number;
   warnings?: string[];
 }) {
+  const { t } = useLanguage();
   if (!quality) {
     return (
       <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        生成完成后将自动进行方案质检
+        {t("生成完成后将自动进行方案质检")}
       </p>
     );
   }
@@ -43,23 +45,23 @@ export const QualityReportView = memo(function QualityReportView({
       <div className="flex items-center gap-4 rounded-xl border bg-gradient-to-br from-primary/5 to-transparent p-4">
         <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-4 border-primary/20">
           <span className="text-2xl font-bold text-primary">{total}</span>
-          <span className="text-[10px] text-muted-foreground">综合得分</span>
+          <span className="text-[10px] text-muted-foreground">{t("综合得分")}</span>
         </div>
         <div className="min-w-0 flex-1 space-y-1 text-xs text-muted-foreground">
           {usage && (
             <p className="flex items-center gap-1.5">
               <Cpu className="h-3.5 w-3.5" />
-              本次消耗 {usage.totalTokens.toLocaleString()} tokens（输入 {usage.promptTokens} / 输出{" "}
-              {usage.completionTokens}）
+              {t("本次消耗")} {usage.totalTokens.toLocaleString()} tokens（{t("输入")}{" "}
+              {usage.promptTokens} / {t("输出")} {usage.completionTokens}）
             </p>
           )}
           {latencyMs ? (
             <p className="flex items-center gap-1.5">
               <Timer className="h-3.5 w-3.5" />
-              端到端耗时 {(latencyMs / 1000).toFixed(1)} 秒
+              {t("端到端耗时")} {(latencyMs / 1000).toFixed(1)} {t("秒")}
             </p>
           ) : null}
-          <p>评分为模型自评，用于发现方案短板，不代表权威结论。</p>
+          <p>{t("评分为模型自评，用于发现方案短板，不代表权威结论。")}</p>
         </div>
       </div>
 
@@ -68,7 +70,7 @@ export const QualityReportView = memo(function QualityReportView({
           <div key={item.name}>
             <div className="mb-1 flex items-center justify-between text-xs">
               <span className="font-medium">{item.name}</span>
-              <span className="text-muted-foreground">{item.score} 分</span>
+              <span className="text-muted-foreground">{item.score} {t("分")}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
               <div
@@ -84,7 +86,7 @@ export const QualityReportView = memo(function QualityReportView({
       <div className="rounded-lg border bg-background p-3">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
           <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
-          改进建议
+          {t("改进建议")}
         </p>
         <ul className="space-y-1 text-xs leading-relaxed text-foreground/80">
           {quality.suggestions.map((item, index) => (
@@ -97,12 +99,12 @@ export const QualityReportView = memo(function QualityReportView({
       </div>
 
       {warnings && warnings.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5" />
-            降级提示
+            {t("降级提示")}
           </p>
-          <ul className="space-y-1 text-[11px] text-amber-800">
+          <ul className="space-y-1 text-[11px] text-amber-800 dark:text-amber-200">
             {warnings.map((item, index) => (
               <li key={index}>· {item}</li>
             ))}

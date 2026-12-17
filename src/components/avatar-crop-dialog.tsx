@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useLanguage } from "@/components/language-provider";
 import {
   CROP_INITIAL_STATE,
   CROP_MAX_ZOOM,
@@ -71,6 +72,7 @@ export function AvatarCropDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: (blob: Blob) => Promise<boolean>;
 }) {
+  const { t } = useLanguage();
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imageError, setImageError] = useState("");
   const [crop, setCrop] = useState<CropState>(CROP_INITIAL_STATE);
@@ -106,7 +108,7 @@ export function AvatarCropDialog({
       if (!cancelled) setImage(img);
     };
     img.onerror = () => {
-      if (!cancelled) setImageError("图片读取失败，请更换 JPG / PNG / WEBP / GIF 图片");
+      if (!cancelled) setImageError(t("图片读取失败，请更换 JPG / PNG / WEBP / GIF 图片"));
     };
     img.src = objectUrl;
 
@@ -114,7 +116,7 @@ export function AvatarCropDialog({
       cancelled = true;
       URL.revokeObjectURL(objectUrl);
     };
-  }, [open, file]);
+  }, [open, file, t]);
 
   // 裁剪状态或图片变化时重绘画布
   useEffect(() => {
@@ -205,10 +207,10 @@ export function AvatarCropDialog({
     setExporting(true);
     try {
       const blob = await renderCroppedBlob();
-      if (!blob) throw new Error("头像生成失败，请重试");
+      if (!blob) throw new Error(t("头像生成失败，请重试"));
       await onConfirm(blob);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "头像处理失败");
+      toast.error(err instanceof Error ? err.message : t("头像处理失败"));
     } finally {
       setExporting(false);
     }
@@ -224,9 +226,9 @@ export function AvatarCropDialog({
     >
       <DialogContent className="max-h-[92vh] w-[calc(100vw-1.25rem)] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>编辑头像</DialogTitle>
+          <DialogTitle>{t("编辑头像")}</DialogTitle>
           <DialogDescription>
-            拖动图片调整位置，滑动缩放，也可旋转；确认后保存为 1:1 头像。
+            {t("拖动图片调整位置，滑动缩放，也可旋转；确认后保存为 1:1 头像。")}
           </DialogDescription>
         </DialogHeader>
 
@@ -235,7 +237,7 @@ export function AvatarCropDialog({
             {loading && (
               <span className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-6 w-6 animate-spin" />
-                图片加载中...
+                {t("图片加载中...")}
               </span>
             )}
             {imageError ? (
@@ -247,7 +249,7 @@ export function AvatarCropDialog({
                 ref={canvasRef}
                 width={PREVIEW_SIZE}
                 height={PREVIEW_SIZE}
-                aria-label="头像裁剪预览"
+                aria-label={t("头像裁剪预览")}
                 role="img"
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
@@ -266,7 +268,7 @@ export function AvatarCropDialog({
           <div className="w-full space-y-2">
             <div className="flex items-center gap-2 text-sm">
               <ZoomIn className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="shrink-0 text-muted-foreground">缩放</span>
+              <span className="shrink-0 text-muted-foreground">{t("缩放")}</span>
               <input
                 type="range"
                 min={CROP_MIN_ZOOM}
@@ -275,7 +277,7 @@ export function AvatarCropDialog({
                 value={crop.zoom}
                 onChange={(e) => handleZoomChange(Number(e.target.value))}
                 disabled={!image || busy}
-                aria-label="缩放比例"
+                aria-label={t("缩放比例")}
                 className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
               />
               <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
@@ -290,10 +292,10 @@ export function AvatarCropDialog({
                 size="sm"
                 onClick={() => handleRotate(-90)}
                 disabled={!image || busy}
-                aria-label="向左旋转"
+                aria-label={t("向左旋转")}
               >
                 <RotateCcw className="h-4 w-4" />
-                向左旋转
+                {t("向左旋转")}
               </Button>
               <Button
                 type="button"
@@ -301,10 +303,10 @@ export function AvatarCropDialog({
                 size="sm"
                 onClick={() => handleRotate(90)}
                 disabled={!image || busy}
-                aria-label="向右旋转"
+                aria-label={t("向右旋转")}
               >
                 <RotateCw className="h-4 w-4" />
-                向右旋转
+                {t("向右旋转")}
               </Button>
               <Button
                 type="button"
@@ -314,7 +316,7 @@ export function AvatarCropDialog({
                 disabled={!image || busy}
               >
                 <RefreshCw className="h-4 w-4" />
-                重置
+                {t("重置")}
               </Button>
             </div>
           </div>
@@ -327,7 +329,7 @@ export function AvatarCropDialog({
             onClick={() => onOpenChange(false)}
             disabled={busy}
           >
-            取消
+            {t("取消")}
           </Button>
           <Button
             type="button"
@@ -340,7 +342,7 @@ export function AvatarCropDialog({
             ) : (
               <Check className="h-4 w-4" />
             )}
-            {busy ? "保存中..." : "确认使用"}
+            {busy ? t("保存中...") : t("确认使用")}
           </Button>
         </DialogFooter>
       </DialogContent>

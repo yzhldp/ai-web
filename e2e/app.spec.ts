@@ -121,6 +121,39 @@ test("测试账号可以登录并进入首页", async ({ page }) => {
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
 });
 
+test("支持明暗主题与中英文切换", async ({ page }) => {
+  await login(page);
+  const html = page.locator("html");
+  await expect(html).not.toHaveClass(/dark/);
+
+  // 切换深色主题并持久化
+  await page.getByRole("button", { name: "切换到深色主题" }).click();
+  await expect(html).toHaveClass(/dark/);
+  await page.reload();
+  await expect(html).toHaveClass(/dark/);
+
+  // 切换英文并持久化
+  await page.getByRole("button", { name: "切换到英文" }).click();
+  await expect(html).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("link", { name: "Home", exact: true }).first()
+  ).toBeVisible();
+  await page.reload();
+  await expect(html).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("button", { name: "Switch to Chinese" })
+  ).toBeVisible();
+
+  // 还原默认，避免影响后续用例
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(html).not.toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  await expect(html).toHaveAttribute("lang", "zh-CN");
+  await expect(
+    page.getByRole("button", { name: "切换到英文" })
+  ).toBeVisible();
+});
+
 test("工具创新与创业创新页都内嵌 API Key 面板", async ({ page }) => {
   await login(page);
   for (const path of ["/tool", "/business"]) {

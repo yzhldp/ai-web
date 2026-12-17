@@ -1,9 +1,14 @@
 import { Navbar } from "@/components/navbar";
 import { ResourceLibrary } from "@/components/resource-library";
+import { getServerLanguage } from "@/lib/i18n-server";
+import { translate } from "@/lib/i18n";
 
-export const metadata = {
-  title: "资源库 - 创意雏形合成助手",
-};
+export function generateMetadata() {
+  const lang = getServerLanguage();
+  return {
+    title: `${translate(lang, "资源库")} - ${translate(lang, "创意雏形合成助手")}`,
+  };
+}
 
 /** 资源库页 /resources（需登录鉴权） */
 export default function ResourcesPage() {

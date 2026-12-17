@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/components/language-provider";
 
 interface AuditLog {
   id: string;
@@ -85,7 +86,9 @@ function TestBadge({ test }: { test: EvalTest }) {
   return (
     <span
       className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] ${
-        test.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+        test.ok
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+          : "bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-300"
       }`}
       title={test.error}
     >
@@ -97,6 +100,7 @@ function TestBadge({ test }: { test: EvalTest }) {
 
 /** AI 调用审计 + 模型路由与质量评测 */
 export function AuditPanel() {
+  const { t } = useLanguage();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [summary, setSummary] = useState<AuditSummary | null>(null);
   const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null);
@@ -110,17 +114,17 @@ export function AuditPanel() {
   const loadAudit = useCallback(async () => {
     const res = await fetch("/api/agent/audit?limit=20");
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "审计日志加载失败");
+    if (!res.ok) throw new Error(data.error || t("审计日志加载失败"));
     setLogs(data.logs ?? []);
     setSummary(data.summary);
-  }, []);
+  }, [t]);
 
   const loadModels = useCallback(async () => {
     const res = await fetch("/api/agent/models");
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "模型状态加载失败");
+    if (!res.ok) throw new Error(data.error || t("模型状态加载失败"));
     setModelStatus(data);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     (async () => {
@@ -128,12 +132,12 @@ export function AuditPanel() {
       try {
         await Promise.all([loadAudit(), loadModels()]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "加载失败");
+        setError(err instanceof Error ? err.message : t("加载失败"));
       } finally {
         setLoading(false);
       }
     })();
-  }, [loadAudit, loadModels]);
+  }, [loadAudit, loadModels, t]);
 
   async function runEvaluation() {
     setEvalLoading(true);
@@ -141,11 +145,11 @@ export function AuditPanel() {
     try {
       const res = await fetch("/api/agent/models/evaluate", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "模型评测失败");
+      if (!res.ok) throw new Error(data.error || t("模型评测失败"));
       setEvalResults(data.results ?? []);
       await loadAudit();
     } catch (err) {
-      setEvalError(err instanceof Error ? err.message : "模型评测失败");
+      setEvalError(err instanceof Error ? err.message : t("模型评测失败"));
     } finally {
       setEvalLoading(false);
     }
@@ -155,7 +159,7 @@ export function AuditPanel() {
     return (
       <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        正在加载调用审计与模型状态...
+        {t("正在加载调用审计与模型状态...")}
       </div>
     );
   }
@@ -165,14 +169,14 @@ export function AuditPanel() {
       {/* 用量统计 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { icon: Activity, label: "调用次数", value: summary?.total ?? 0 },
-          { icon: Cpu, label: "Token 总消耗", value: (summary?.totalTokens ?? 0).toLocaleString() },
-          { icon: Wrench, label: "工具调用", value: summary?.totalToolCalls ?? 0 },
-          { icon: ShieldCheck, label: "平均耗时", value: `${summary?.avgLatencyMs ?? 0}ms` },
+          { icon: Activity, label: t("调用次数"), value: summary?.total ?? 0 },
+          { icon: Cpu, label: t("Token 总消耗"), value: (summary?.totalTokens ?? 0).toLocaleString() },
+          { icon: Wrench, label: t("工具调用"), value: summary?.totalToolCalls ?? 0 },
+          { icon: ShieldCheck, label: t("平均耗时"), value: `${summary?.avgLatencyMs ?? 0}ms` },
         ].map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.label} className="rounded-lg border bg-white p-3">
+            <div key={item.label} className="rounded-lg border bg-card p-3">
               <Icon className="mb-1.5 h-4 w-4 text-primary" />
               <p className="text-lg font-bold">{item.value}</p>
               <p className="text-[11px] text-muted-foreground">{item.label}</p>
@@ -182,18 +186,18 @@ export function AuditPanel() {
       </div>
 
       {/* 模型路由 */}
-      <div className="rounded-xl border bg-white p-4">
+      <div className="rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold">模型路由</p>
+            <p className="text-sm font-semibold">{t("模型路由")}</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              自动故障转移：
+              {t("自动故障转移：")}
               <span className={modelStatus?.fallbackEnabled ? "text-emerald-600" : "text-amber-600"}>
-                {modelStatus?.fallbackEnabled ? "已开启" : "已关闭"}
+                {modelStatus?.fallbackEnabled ? t("已开启") : t("已关闭")}
               </span>
-              {" · "}已配置 {modelStatus?.configuredCount ?? 0} 个供应商
+              {" · "}{t("已配置")} {modelStatus?.configuredCount ?? 0} {t("个供应商")}
               {modelStatus?.primaryProvider
-                ? ` · 主供应商 ${modelStatus.primaryProvider}`
+                ? ` · ${t("主供应商")} ${modelStatus.primaryProvider}`
                 : ""}
             </p>
           </div>
@@ -209,7 +213,7 @@ export function AuditPanel() {
             ) : (
               <Play className="h-3.5 w-3.5" />
             )}
-            {evalLoading ? "评测中..." : "运行模型评测"}
+            {evalLoading ? t("评测中...") : t("运行模型评测")}
           </Button>
         </div>
 
@@ -225,17 +229,21 @@ export function AuditPanel() {
                 <span className="text-xs font-medium">{provider.label}</span>
                 {provider.primary && (
                   <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] text-primary-foreground">
-                    主
+                    {t("主")}
                   </span>
                 )}
                 <span
                   className={`ml-auto rounded-full px-1.5 py-0.5 text-[9px] ${
                     provider.configured
-                      ? "bg-emerald-50 text-emerald-700"
+                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
-                  {provider.configured ? (provider.active ? "已启用" : "已配置·未参与") : "未配置"}
+                  {provider.configured
+                    ? provider.active
+                      ? t("已启用")
+                      : t("已配置·未参与")
+                    : t("未配置")}
                 </span>
               </div>
               <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground">
@@ -246,7 +254,7 @@ export function AuditPanel() {
         </div>
 
         <p className="mt-2 text-[10px] text-muted-foreground">
-          评测会分别测试「结构化 JSON / Function Calling / 引用标记」，真实消耗 Token，每小时最多 3 次。
+          {t("评测会分别测试「结构化 JSON / Function Calling / 引用标记」，真实消耗 Token，每小时最多 3 次。")}
         </p>
 
         {evalError && <p className="mt-2 text-xs text-destructive">{evalError}</p>}
@@ -256,13 +264,13 @@ export function AuditPanel() {
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead className="bg-muted/60 text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 font-medium">供应商</th>
-                  <th className="px-3 py-2 font-medium">结构化</th>
-                  <th className="px-3 py-2 font-medium">工具调用</th>
-                  <th className="px-3 py-2 font-medium">引用</th>
-                  <th className="px-3 py-2 font-medium">总耗时</th>
+                  <th className="px-3 py-2 font-medium">{t("供应商")}</th>
+                  <th className="px-3 py-2 font-medium">{t("结构化")}</th>
+                  <th className="px-3 py-2 font-medium">{t("工具调用")}</th>
+                  <th className="px-3 py-2 font-medium">{t("引用")}</th>
+                  <th className="px-3 py-2 font-medium">{t("总耗时")}</th>
                   <th className="px-3 py-2 font-medium">Tokens</th>
-                  <th className="px-3 py-2 font-medium">结论</th>
+                  <th className="px-3 py-2 font-medium">{t("结论")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -280,10 +288,12 @@ export function AuditPanel() {
                     <td className="px-3 py-2">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] ${
-                          result.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                          result.ok
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-300"
                         }`}
                       >
-                        {result.ok ? "可用" : "部分失败"}
+                        {result.ok ? t("可用") : t("部分失败")}
                       </span>
                     </td>
                   </tr>
@@ -299,22 +309,22 @@ export function AuditPanel() {
       {/* 调用明细 */}
       {logs.length === 0 ? (
         <p className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-          暂无调用记录，生成方案后即可查看审计数据
+          {t("暂无调用记录，生成方案后即可查看审计数据")}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead className="bg-muted/60 text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 font-medium">时间</th>
-                <th className="px-3 py-2 font-medium">动作</th>
-                <th className="px-3 py-2 font-medium">模型</th>
-                <th className="px-3 py-2 font-medium">类型</th>
-                <th className="px-3 py-2 font-medium">检索 / 工具</th>
+                <th className="px-3 py-2 font-medium">{t("时间")}</th>
+                <th className="px-3 py-2 font-medium">{t("动作")}</th>
+                <th className="px-3 py-2 font-medium">{t("模型")}</th>
+                <th className="px-3 py-2 font-medium">{t("类型")}</th>
+                <th className="px-3 py-2 font-medium">{t("检索 / 工具")}</th>
                 <th className="px-3 py-2 font-medium">Tokens</th>
-                <th className="px-3 py-2 font-medium">耗时</th>
-                <th className="px-3 py-2 font-medium">安全标记</th>
-                <th className="px-3 py-2 font-medium">状态</th>
+                <th className="px-3 py-2 font-medium">{t("耗时")}</th>
+                <th className="px-3 py-2 font-medium">{t("安全标记")}</th>
+                <th className="px-3 py-2 font-medium">{t("状态")}</th>
               </tr>
             </thead>
             <tbody>
@@ -327,38 +337,46 @@ export function AuditPanel() {
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
                           log.fallbacks > 0
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-sky-50 text-sky-700"
+                            ? "bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                            : "bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
                         }`}
                         title={log.model ?? undefined}
                       >
                         {log.provider}
-                        {log.fallbacks > 0 ? ` · 切换${log.fallbacks}` : ""}
+                        {log.fallbacks > 0
+                          ? ` · ${t("切换")}${log.fallbacks}`
+                          : ""}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">-</span>
                     )}
                   </td>
                   <td className="px-3 py-2">
-                    {log.mode === "business" ? "创业" : log.mode === "tool" ? "工具" : "-"}
+                    {log.mode === "business"
+                      ? t("创业")
+                      : log.mode === "tool"
+                        ? t("工具")
+                        : "-"}
                   </td>
                   <td className="px-3 py-2">{log.retrievalCount} / {log.toolCalls}</td>
                   <td className="px-3 py-2">{log.totalTokens}</td>
                   <td className="px-3 py-2">{log.latencyMs ? `${(log.latencyMs / 1000).toFixed(1)}s` : "-"}</td>
                   <td className="max-w-[160px] px-3 py-2">
                     {log.safetyFlags ? (
-                      <span className="line-clamp-2 text-amber-700">{log.safetyFlags}</span>
+                      <span className="line-clamp-2 text-amber-700 dark:text-amber-300">{log.safetyFlags}</span>
                     ) : (
-                      <span className="text-muted-foreground">无</span>
+                      <span className="text-muted-foreground">{t("无")}</span>
                     )}
                   </td>
                   <td className="px-3 py-2">
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] ${
-                        log.success ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                        log.success
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                          : "bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-300"
                       }`}
                     >
-                      {log.success ? "成功" : "失败"}
+                      {log.success ? t("成功") : t("失败")}
                     </span>
                   </td>
                 </tr>
@@ -368,7 +386,7 @@ export function AuditPanel() {
         </div>
       )}
       <p className="text-[11px] text-muted-foreground">
-        审计记录包含脱敏后的输入摘要，不存储完整敏感内容；Token、耗时与切换次数可用于成本核算与路由优化。
+        {t("审计记录包含脱敏后的输入摘要，不存储完整敏感内容；Token、耗时与切换次数可用于成本核算与路由优化。")}
       </p>
     </div>
   );

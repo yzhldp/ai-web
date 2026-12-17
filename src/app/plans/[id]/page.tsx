@@ -13,6 +13,7 @@ import type { QualityReport, SourceRef } from "@/lib/agent/types";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canAccessPlan, isPlanOwner } from "@/lib/plan-access";
+import { getServerI18n } from "@/lib/i18n-server";
 
 /** 安全解析数据库中的 JSON 字符串 */
 function parseJSON<T>(value: string | null): T | null {
@@ -33,6 +34,7 @@ export default async function PlanDetailPage({
 }: {
   params: { id: string };
 }) {
+  const { lang, t } = getServerI18n();
   const viewer = await getCurrentUser();
   if (!viewer) {
     notFound();
@@ -69,7 +71,9 @@ export default async function PlanDetailPage({
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
-          {isOwner ? "返回个人主页" : `返回 ${authorName} 的主页`}
+          {isOwner
+            ? t("返回个人主页")
+            : t("返回 {name} 的主页", { name: authorName })}
         </Link>
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -90,12 +94,12 @@ export default async function PlanDetailPage({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold sm:text-2xl">
-                  {isTool ? "工具创新方案" : "创业创新方案"}
+                  {isTool ? t("工具创新方案") : t("创业创新方案")}
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                     isPublic
-                      ? "bg-emerald-100 text-emerald-700"
+                      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
@@ -104,11 +108,11 @@ export default async function PlanDetailPage({
                   ) : (
                     <Lock className="h-3 w-3" />
                   )}
-                  {isPublic ? "公开" : "私有"}
+                  {isPublic ? t("公开") : t("私有")}
                 </span>
               </div>
               <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-                作者：
+                {t("作者：")}
                 <Link
                   href={`/users/${plan.user.id}`}
                   className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
@@ -120,39 +124,42 @@ export default async function PlanDetailPage({
                   />
                   {authorName}
                 </Link>
-                {" · "}更新于{" "}
-                {new Date(plan.updatedAt).toLocaleString("zh-CN")}
+                {" · "}
+                {t("更新于")}{" "}
+                {new Date(plan.updatedAt).toLocaleString(
+                  lang === "en" ? "en-US" : "zh-CN"
+                )}
               </p>
             </div>
           </div>
           <ExportButtons
             content={plan.content}
-            title={isTool ? "工具创新方案" : "创业创新方案"}
+            title={isTool ? t("工具创新方案") : t("创业创新方案")}
           />
         </div>
 
-        <div className="rounded-2xl border bg-white p-6">
+        <div className="rounded-2xl border bg-card p-6">
           <Markdown content={plan.content} />
         </div>
 
         {/* AI 技术补齐产物：架构图 / 质检报告 / 检索依据 */}
         {plan.diagram && (
-          <div className="mt-6 rounded-2xl border bg-white p-6">
-            <h2 className="mb-4 text-lg font-bold">方案架构图</h2>
+          <div className="mt-6 rounded-2xl border bg-card p-6">
+            <h2 className="mb-4 text-lg font-bold">{t("方案架构图")}</h2>
             <PlanDiagram chart={plan.diagram} />
           </div>
         )}
 
         {quality && (
-          <div className="mt-6 rounded-2xl border bg-white p-6">
-            <h2 className="mb-4 text-lg font-bold">AI 质检报告</h2>
+          <div className="mt-6 rounded-2xl border bg-card p-6">
+            <h2 className="mb-4 text-lg font-bold">{t("AI 质检报告")}</h2>
             <QualityReportView quality={quality} />
           </div>
         )}
 
         {sources.length > 0 && (
-          <div className="mt-6 rounded-2xl border bg-white p-6">
-            <h2 className="mb-4 text-lg font-bold">知识库检索依据</h2>
+          <div className="mt-6 rounded-2xl border bg-card p-6">
+            <h2 className="mb-4 text-lg font-bold">{t("知识库检索依据")}</h2>
             <SourceList sources={sources} content={plan.content} />
           </div>
         )}

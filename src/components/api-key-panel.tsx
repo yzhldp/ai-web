@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useLanguage } from "@/components/language-provider";
 
 interface SavedKey {
   provider: string;
@@ -110,6 +111,7 @@ export function ApiKeyPanel({
   variant?: "dialog" | "inline";
   onSaved?: () => void;
 }) {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [unauthenticated, setUnauthenticated] = useState(false);
   const [error, setError] = useState("");
@@ -156,7 +158,7 @@ export function ApiKeyPanel({
           return;
         }
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "加载失败");
+        if (!response.ok) throw new Error(data.error || t("加载失败"));
         const nextKeys: SavedKey[] = Array.isArray(data.keys) ? data.keys : [];
         setUnauthenticated(false);
         setKeys(nextKeys);
@@ -166,12 +168,12 @@ export function ApiKeyPanel({
             : nextKeys[0]?.provider ?? "deepseek";
         applyProvider(target, nextKeys);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "加载失败");
+        setError(err instanceof Error ? err.message : t("加载失败"));
       } finally {
         setLoading(false);
       }
     },
-    [applyProvider]
+    [applyProvider, t]
   );
 
   useEffect(() => {
@@ -205,17 +207,19 @@ export function ApiKeyPanel({
         body: JSON.stringify({ provider: providerId, enabled: next }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "切换失败");
+      if (!response.ok) throw new Error(data.error || t("切换失败"));
       setKeys((prev) =>
         prev.map((item) =>
           item.provider === providerId ? { ...item, enabled: next } : item
         )
       );
-      toast.success(next ? "已启用你的 Key" : "已停用你的 Key，将回退服务器配置");
+      toast.success(
+        next ? t("已启用你的 Key") : t("已停用你的 Key，将回退服务器配置")
+      );
       notifySaved();
     } catch (err) {
       setEnabled(!next);
-      toast.error(err instanceof Error ? err.message : "切换失败");
+      toast.error(err instanceof Error ? err.message : t("切换失败"));
     } finally {
       setToggling(false);
     }
@@ -223,11 +227,11 @@ export function ApiKeyPanel({
 
   async function handleSave() {
     if (!apiKey.trim() && !saved) {
-      toast.error("请填写 API Key");
+      toast.error(t("请填写 API Key"));
       return;
     }
     if (isCustom && (!baseURL.trim() || !model.trim())) {
-      toast.error("自定义服务必须填写 Base URL 与模型名称");
+      toast.error(t("自定义服务必须填写 Base URL 与模型名称"));
       return;
     }
     setSaving(true);
@@ -244,13 +248,13 @@ export function ApiKeyPanel({
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "保存失败");
-      toast.success(`${presetById(providerId).label} 的 Key 已加密保存`);
+      if (!response.ok) throw new Error(data.error || t("保存失败"));
+      toast.success(`${presetById(providerId).label} ${t("的 Key 已加密保存")}`);
       setApiKey("");
       await loadKeys(providerId);
       notifySaved();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "保存失败");
+      toast.error(err instanceof Error ? err.message : t("保存失败"));
     } finally {
       setSaving(false);
     }
@@ -258,7 +262,7 @@ export function ApiKeyPanel({
 
   async function handleTest() {
     if (!saved) {
-      toast.error("请先保存 Key，再测试连接");
+      toast.error(t("请先保存 Key，再测试连接"));
       return;
     }
     setTesting(true);
@@ -270,22 +274,22 @@ export function ApiKeyPanel({
         body: JSON.stringify({ provider: providerId }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "测试失败");
+      if (!response.ok) throw new Error(data.error || t("测试失败"));
       if (data.ok) {
         setTestResult({
           ok: true,
-          message: `连接成功 · ${data.model ?? model} · ${data.latencyMs}ms`,
+          message: `${t("连接成功")} · ${data.model ?? model} · ${data.latencyMs}ms`,
         });
       } else {
         setTestResult({
           ok: false,
-          message: data.error || "调用失败，请检查 Key 或额度",
+          message: data.error || t("调用失败，请检查 Key 或额度"),
         });
       }
     } catch (err) {
       setTestResult({
         ok: false,
-        message: err instanceof Error ? err.message : "测试失败",
+        message: err instanceof Error ? err.message : t("测试失败"),
       });
     } finally {
       setTesting(false);
@@ -301,13 +305,13 @@ export function ApiKeyPanel({
         { method: "DELETE" }
       );
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "删除失败");
-      toast.success("已删除该 Key，将回退服务器配置");
+      if (!response.ok) throw new Error(data.error || t("删除失败"));
+      toast.success(t("已删除该 Key，将回退服务器配置"));
       setTestResult(null);
       await loadKeys(providerId);
       notifySaved();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "删除失败");
+      toast.error(err instanceof Error ? err.message : t("删除失败"));
     } finally {
       setSaving(false);
     }
@@ -318,7 +322,7 @@ export function ApiKeyPanel({
       type="button"
       role="switch"
       aria-checked={enabled}
-      aria-label="启用自带 API Key"
+      aria-label={t("启用自带 API Key")}
       onClick={handleToggle}
       disabled={toggling}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
@@ -344,7 +348,7 @@ export function ApiKeyPanel({
       ) : (
         <Sparkles className="h-4 w-4" />
       )}
-      保存并应用配置
+      {t("保存并应用配置")}
     </Button>
   );
 
@@ -356,17 +360,19 @@ export function ApiKeyPanel({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold leading-none tracking-tight">
-                  使用自己的 AI Key
+                  {t("使用自己的 AI Key")}
                 </h2>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  BYOK · 调用时优先使用你的密钥，不消耗服务器额度
+                  {t("BYOK · 调用时优先使用你的密钥，不消耗服务器额度")}
                 </p>
               </div>
               {enabledSwitch}
             </div>
             <p className="text-[10px] text-muted-foreground">
-              {enabled ? "已启用" : "已停用"}
-              {saved ? ` · 当前平台已保存 ${saved.hint}` : " · 当前平台尚未保存"}
+              {enabled ? t("已启用") : t("已停用")}
+              {saved
+                ? `${t(" · 当前平台已保存")} ${saved.hint}`
+                : t(" · 当前平台尚未保存")}
             </p>
           </div>
         </div>
@@ -376,18 +382,20 @@ export function ApiKeyPanel({
         {variant === "inline" ? (
           <div className="flex items-center justify-between gap-3 rounded-lg border bg-background p-3">
             <div>
-              <p className="text-xs font-medium">启用自带 Key</p>
+              <p className="text-xs font-medium">{t("启用自带 Key")}</p>
               <p className="text-[10px] text-muted-foreground">
-                {enabled ? "已启用" : "已停用"}
-                {saved ? ` · 当前平台已保存 ${saved.hint}` : " · 当前平台尚未保存"}
+                {enabled ? t("已启用") : t("已停用")}
+                {saved
+                  ? `${t(" · 当前平台已保存")} ${saved.hint}`
+                  : t(" · 当前平台尚未保存")}
               </p>
             </div>
             {enabledSwitch}
           </div>
         ) : null}
           {unauthenticated ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
-              登录后才能保存 Key。你可以先阅读下方教程，登录后再回来配置。
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              {t("登录后才能保存 Key。你可以先阅读下方教程，登录后再回来配置。")}
             </div>
           ) : null}
           {error ? (
@@ -399,14 +407,14 @@ export function ApiKeyPanel({
           {loading ? (
             <p className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              正在读取已保存配置...
+              {t("正在读取已保存配置...")}
             </p>
           ) : null}
 
           {/* 服务商预设 */}
           <div className="space-y-1.5">
             <label htmlFor="byok-provider" className="text-xs font-medium">
-              服务商预设
+              {t("服务商预设")}
             </label>
             <select
               id="byok-provider"
@@ -418,8 +426,8 @@ export function ApiKeyPanel({
                 const item = keys.find((key) => key.provider === preset.id);
                 return (
                   <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                    {item ? `（已保存 ${item.hint}）` : ""}
+                    {t(preset.label)}
+                    {item ? ` (${t("已保存")} ${item.hint})` : ""}
                   </option>
                 );
               })}
@@ -430,7 +438,7 @@ export function ApiKeyPanel({
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
               <label htmlFor="byok-base-url" className="text-xs font-medium">
-                接口地址 Base URL
+                {t("接口地址 Base URL")}
               </label>
               <Input
                 id="byok-base-url"
@@ -442,7 +450,7 @@ export function ApiKeyPanel({
             </div>
             <div className="space-y-1.5">
               <label htmlFor="byok-model" className="text-xs font-medium">
-                模型名称
+                {t("模型名称")}
               </label>
               <Input
                 id="byok-model"
@@ -465,13 +473,15 @@ export function ApiKeyPanel({
                 type={showKey ? "text" : "password"}
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
-                placeholder={saved ? "粘贴新 Key 可覆盖已保存的" : "粘贴你的 API Key"}
+                placeholder={
+                  saved ? t("粘贴新 Key 可覆盖已保存的") : t("粘贴你的 API Key")
+                }
                 autoComplete="off"
                 className="pr-9 text-xs"
               />
               <button
                 type="button"
-                aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
+                aria-label={showKey ? t("隐藏 API Key") : t("显示 API Key")}
                 onClick={() => setShowKey((value) => !value)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
               >
@@ -480,7 +490,8 @@ export function ApiKeyPanel({
             </div>
             {saved ? (
               <p className="text-[10px] text-muted-foreground">
-                已保存：{saved.hint} · {saved.model || model} · 留空保存会保留原 Key
+                {t("已保存：")}{saved.hint} · {saved.model || model} ·{" "}
+                {t("留空保存会保留原 Key")}
               </p>
             ) : null}
           </div>
@@ -489,40 +500,42 @@ export function ApiKeyPanel({
           <details className="rounded-lg border bg-muted/20 p-3" open>
             <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium">
               <BookOpen className="h-3.5 w-3.5 text-primary" />
-              配置教程：如何获取并填写 API Key
+              {t("配置教程：如何获取并填写 API Key")}
             </summary>
             <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-muted-foreground">
               <p>
-                <span className="font-medium text-foreground">1.</span> 打开任一服务商的开放平台，
-                注册并登录（部分平台需要实名认证）。
+                <span className="font-medium text-foreground">1.</span>{" "}
+                {t("打开任一服务商的开放平台，注册并登录（部分平台需要实名认证）。")}
               </p>
               <p>
-                <span className="font-medium text-foreground">2.</span> 在控制台进入「API Keys /
-                密钥管理」，创建并复制新 Key。
+                <span className="font-medium text-foreground">2.</span>{" "}
+                {t("在控制台进入「API Keys / 密钥管理」，创建并复制新 Key。")}
               </p>
               <p>
-                <span className="font-medium text-foreground">3.</span> 回到本页，选择服务商预设，
-                粘贴 Key；自定义服务需同时填写 Base URL 与模型名。
+                <span className="font-medium text-foreground">3.</span>{" "}
+                {t("回到本页，选择服务商预设，粘贴 Key；自定义服务需同时填写 Base URL 与模型名。")}
               </p>
               <p>
-                <span className="font-medium text-foreground">4.</span> 点击底部「保存并应用配置」，
-                再点「测试连接」确认可用。
+                <span className="font-medium text-foreground">4.</span>{" "}
+                {t("点击底部「保存并应用配置」，再点「测试连接」确认可用。")}
               </p>
             </div>
           </details>
 
           {/* 服务商速查 */}
           <div className="rounded-lg border">
-            <p className="border-b bg-muted/40 px-3 py-2 text-xs font-medium">服务商速查</p>
+            <p className="border-b bg-muted/40 px-3 py-2 text-xs font-medium">
+              {t("服务商速查")}
+            </p>
             <div className="divide-y">
               {QUICK_REFERENCE.map((item) => (
                 <div key={item.label} className="grid grid-cols-[1fr_auto] gap-2 px-3 py-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-medium">{item.label}</p>
+                    <p className="text-[11px] font-medium">{t(item.label)}</p>
                     <p className="truncate text-[10px] text-muted-foreground">{item.host}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[10px] text-muted-foreground">推荐模型</p>
+                    <p className="text-[10px] text-muted-foreground">{t("推荐模型")}</p>
                     <p className="text-[10px]">{item.model}</p>
                   </div>
                   <a
@@ -531,7 +544,7 @@ export function ApiKeyPanel({
                     rel="noreferrer"
                     className="col-span-2 inline-flex items-center gap-0.5 text-[10px] text-primary hover:underline"
                   >
-                    打开平台
+                    {t("打开平台")}
                     <ExternalLink className="h-2.5 w-2.5" />
                   </a>
                 </div>
@@ -541,23 +554,22 @@ export function ApiKeyPanel({
 
           {/* 常见问题 */}
           <div className="rounded-lg border bg-muted/20 p-3">
-            <p className="text-xs font-medium">常见问题</p>
+            <p className="text-xs font-medium">{t("常见问题")}</p>
             <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
               {FAQ.map((item) => (
-                <li key={item}>· {item}</li>
+                <li key={item}>· {t(item)}</li>
               ))}
             </ul>
           </div>
 
           {/* 安全提示 */}
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <p className="flex items-center gap-1 font-medium">
               <ShieldCheck className="h-3.5 w-3.5" />
-              安全提示
+              {t("安全提示")}
             </p>
             <p className="mt-1">
-              Key 使用 AES-256-GCM 加密后保存在服务端，页面只显示后四位，接口不会返回明文。
-              如果怀疑泄露，请先在平台控制台作废旧 Key，再在这里保存新 Key。
+              {t("Key 使用 AES-256-GCM 加密后保存在服务端，页面只显示后四位，接口不会返回明文。如果怀疑泄露，请先在平台控制台作废旧 Key，再在这里保存新 Key。")}
             </p>
           </div>
 
@@ -566,7 +578,7 @@ export function ApiKeyPanel({
             <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-[11px]">
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                已保存 {saved.hint}
+                {t("已保存")} {saved.hint}
               </span>
               <Button
                 size="sm"
@@ -576,7 +588,7 @@ export function ApiKeyPanel({
                 disabled={testing}
               >
                 {testing ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                测试连接
+                {t("测试连接")}
               </Button>
               <Button
                 size="sm"
@@ -586,7 +598,7 @@ export function ApiKeyPanel({
                 disabled={saving}
               >
                 <Trash2 className="mr-1 h-3 w-3" />
-                删除
+                {t("删除")}
               </Button>
             </div>
           ) : (
@@ -597,7 +609,7 @@ export function ApiKeyPanel({
               onClick={handleTest}
               disabled
             >
-              保存后可测试连接
+              {t("保存后可测试连接")}
             </Button>
           )}
 

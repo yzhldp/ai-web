@@ -25,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
+import { useLanguage } from "@/components/language-provider";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -99,6 +100,7 @@ function formatTime(iso: string) {
  */
 export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [user, setUser] = useState<UserInfo>(initialUser);
 
   // 昵称编辑
@@ -137,11 +139,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       if (toolRes.ok) setToolPlans(toolData.plans);
       if (bizRes.ok) setBusinessPlans(bizData.plans);
     } catch {
-      toast.error("方案加载失败");
+      toast.error(t("方案加载失败"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadPlans();
@@ -159,11 +161,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       if (likeRes.ok) setLikedComments(likeData.items);
       if (favoriteRes.ok) setFavoriteComments(favoriteData.items);
     } catch {
-      toast.error("互动内容加载失败");
+      toast.error(t("互动内容加载失败"));
     } finally {
       setReactionsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadReactions();
@@ -173,7 +175,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   async function handleSaveNickname() {
     const trimmed = nicknameInput.trim();
     if (trimmed.length > 20) {
-      toast.error("昵称长度不能超过 20 位");
+      toast.error(t("昵称长度不能超过 20 位"));
       return;
     }
     try {
@@ -184,15 +186,15 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "修改失败");
+        toast.error(data.error || t("修改失败"));
         return;
       }
       setUser(data.user);
       setEditing(false);
       window.dispatchEvent(new Event("profile-updated"));
-      toast.success("昵称已更新");
+      toast.success(t("昵称已更新"));
     } catch {
-      toast.error("网络异常，请重试");
+      toast.error(t("网络异常，请重试"));
     }
   }
 
@@ -203,11 +205,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast.error("请选择 JPG、PNG、WEBP 或 GIF 图片");
+      toast.error(t("请选择 JPG、PNG、WEBP 或 GIF 图片"));
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      toast.error("图片不能超过 10MB");
+      toast.error(t("图片不能超过 10MB"));
       return;
     }
 
@@ -227,15 +229,15 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "头像上传失败");
+        toast.error(data.error || t("头像上传失败"));
         return false;
       }
       setUser((prev) => ({ ...prev, ...data.user }));
       window.dispatchEvent(new Event("profile-updated"));
-      toast.success("头像已更新");
+      toast.success(t("头像已更新"));
       return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "头像处理失败");
+      toast.error(err instanceof Error ? err.message : t("头像处理失败"));
       return false;
     } finally {
       setAvatarUploading(false);
@@ -250,14 +252,14 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       const res = await fetch("/api/auth/me/avatar", { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "移除头像失败");
+        toast.error(data.error || t("移除头像失败"));
         return;
       }
       setUser((prev) => ({ ...prev, ...data.user }));
       window.dispatchEvent(new Event("profile-updated"));
-      toast.success("已恢复默认文字头像");
+      toast.success(t("已恢复默认文字头像"));
     } catch {
-      toast.error("网络异常，请重试");
+      toast.error(t("网络异常，请重试"));
     } finally {
       setAvatarUploading(false);
     }
@@ -268,14 +270,14 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     try {
       const res = await fetch(`/api/plans/${id}`, { method: "DELETE" });
       if (!res.ok) {
-        toast.error("删除失败");
+        toast.error(t("删除失败"));
         return;
       }
       setToolPlans((prev) => prev.filter((p) => p.id !== id));
       setBusinessPlans((prev) => prev.filter((p) => p.id !== id));
-      toast.success("方案已删除");
+      toast.success(t("方案已删除"));
     } catch {
-      toast.error("网络异常，请重试");
+      toast.error(t("网络异常，请重试"));
     }
   }
 
@@ -292,7 +294,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "设置失败");
+        toast.error(data.error || t("设置失败"));
         return;
       }
       const patch = (prev: PlanItem[]) =>
@@ -304,11 +306,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       }
       toast.success(
         next === "public"
-          ? "已设为公开，其他用户可在你的主页查看并评论"
-          : "已设为私有，仅你自己可见"
+          ? t("已设为公开，其他用户可在你的主页查看并评论")
+          : t("已设为私有，仅你自己可见")
       );
     } catch {
-      toast.error("网络异常，请重试");
+      toast.error(t("网络异常，请重试"));
     } finally {
       setVisibilityUpdating(null);
     }
@@ -318,24 +320,24 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   async function handleLogout() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      toast.success("已退出登录");
+      toast.success(t("已退出登录"));
       router.push("/login");
       router.refresh();
     } catch {
-      toast.error("退出失败，请重试");
+      toast.error(t("退出失败，请重试"));
     }
   }
 
   /** 方案卡片 */
   function PlanCard({ plan }: { plan: PlanItem }) {
     return (
-      <div className="flex flex-col rounded-xl border bg-white p-4 transition-shadow hover:shadow-md">
+      <div className="flex flex-col rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
         <div className="mb-2 flex items-center justify-between gap-2">
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
               plan.mode === "tool"
-                ? "bg-blue-100 text-blue-700"
-                : "bg-sky-100 text-sky-700"
+                ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                : "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
             }`}
           >
             {plan.mode === "tool" ? (
@@ -343,12 +345,12 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             ) : (
               <Briefcase className="h-3 w-3" />
             )}
-            {plan.mode === "tool" ? "工具创新" : "创业创新"}
+            {plan.mode === "tool" ? t("工具创新") : t("创业创新")}
           </span>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
               plan.visibility === "public"
-                ? "bg-emerald-100 text-emerald-700"
+                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
                 : "bg-muted text-muted-foreground"
             }`}
           >
@@ -357,11 +359,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             ) : (
               <Lock className="h-3 w-3" />
             )}
-            {plan.visibility === "public" ? "公开" : "私有"}
+            {plan.visibility === "public" ? t("公开") : t("私有")}
           </span>
         </div>
         <p className="mb-1 text-xs text-muted-foreground">
-          更新于 {formatTime(plan.updatedAt)}
+          {t("更新于")} {formatTime(plan.updatedAt)}
         </p>
         <p className="mb-4 flex-1 text-sm text-muted-foreground">
           {preview(plan.content)}
@@ -374,7 +376,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             onClick={() => setDetailPlan(plan)}
           >
             <Eye className="h-3.5 w-3.5" />
-            查看详情
+            {t("查看详情")}
           </Button>
           <Button
             size="sm"
@@ -384,11 +386,11 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             onClick={() => handleToggleVisibility(plan)}
             title={
               plan.visibility === "public"
-                ? "设为私有（仅自己可见）"
-                : "设为公开（他人可在你的主页查看并评论）"
+                ? t("设为私有（仅自己可见）")
+                : t("设为公开（他人可在你的主页查看并评论）")
             }
             aria-label={
-              plan.visibility === "public" ? "设为私有" : "设为公开"
+              plan.visibility === "public" ? t("设为私有") : t("设为公开")
             }
           >
             {plan.visibility === "public" ? (
@@ -397,23 +399,23 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
               <Globe className="h-3.5 w-3.5" />
             )}
             {visibilityUpdating === plan.id
-              ? "处理中"
+              ? t("处理中")
               : plan.visibility === "public"
-                ? "设为私有"
-                : "设为公开"}
+                ? t("设为私有")
+                : t("设为公开")}
           </Button>
           <Button
             size="sm"
             variant="destructive"
             className="gap-1"
             onClick={() => {
-              if (confirm("确定删除该方案吗？删除后不可恢复")) {
+              if (confirm(t("确定删除该方案吗？删除后不可恢复"))) {
                 handleDelete(plan.id);
               }
             }}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            删除
+            {t("删除")}
           </Button>
         </div>
       </div>
@@ -424,14 +426,14 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     if (loading) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          加载中...
+          {t("加载中...")}
         </p>
       );
     }
     if (plans.length === 0) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          暂无方案，快去生成你的第一个创意雏形吧
+          {t("暂无方案，快去生成你的第一个创意雏形吧")}
         </p>
       );
     }
@@ -454,7 +456,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
     if (reactionsLoading) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          加载中...
+          {t("加载中...")}
         </p>
       );
     }
@@ -462,15 +464,15 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
           {type === "like"
-            ? "还没有点赞过评论，去社区看看大家的分享吧"
-            : "还没有收藏过评论，看到有用的内容可以点收藏"}
+            ? t("还没有点赞过评论，去社区看看大家的分享吧")
+            : t("还没有收藏过评论，看到有用的内容可以点收藏")}
         </p>
       );
     }
     return (
       <div className="space-y-3">
         {items.map((item) => (
-          <div key={item.id} className="rounded-xl border bg-white p-4">
+          <div key={item.id} className="rounded-xl border bg-card p-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Link
                 href={`/users/${item.user.id}`}
@@ -483,13 +485,13 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                 />
                 {item.user.nickname || item.user.username}
               </Link>
-              <span>{type === "like" ? "点赞了评论" : "收藏了评论"}</span>
+              <span>{type === "like" ? t("点赞了评论") : t("收藏了评论")}</span>
               <span>·</span>
               <span>{formatTime(item.reactedAt)}</span>
             </div>
             {item.replyTo && (
               <p className="mt-1 text-xs text-muted-foreground">
-                回复 @{item.replyTo}
+                {t("回复 @")}{item.replyTo}
               </p>
             )}
             <p className="mt-2 whitespace-pre-wrap text-sm">{item.content}</p>
@@ -498,8 +500,9 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                 href={`/plans/${item.plan.id}#comments`}
                 className="text-primary hover:underline"
               >
-                来自：
-                {item.plan.mode === "tool" ? "工具创新" : "创业创新"}方案
+                {t("来自：")}
+                {item.plan.mode === "tool" ? t("工具创新") : t("创业创新")}
+                {t("方案")}
               </Link>
               <span className="inline-flex items-center gap-1">
                 <Heart className="h-3 w-3" />
@@ -519,7 +522,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-24">
       {/* 用户信息区 */}
-      <div className="mb-8 flex flex-col items-center rounded-2xl border bg-white/70 p-8 backdrop-blur">
+      <div className="mb-8 flex flex-col items-center rounded-2xl border bg-card/70 p-8 backdrop-blur">
         <div className="relative">
           <UserAvatar
             user={user}
@@ -546,7 +549,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             ) : (
               <Camera className="h-3.5 w-3.5" />
             )}
-            {avatarUploading ? "上传中..." : "更换头像"}
+            {avatarUploading ? t("上传中...") : t("更换头像")}
           </Button>
           {user.avatar && (
             <Button
@@ -557,7 +560,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
               onClick={handleRemoveAvatar}
               disabled={avatarUploading}
             >
-              移除头像
+              {t("移除头像")}
             </Button>
           )}
           <input
@@ -565,12 +568,12 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
             className="sr-only"
-            aria-label="选择头像图片"
+            aria-label={t("选择头像图片")}
             onChange={handleAvatarSelect}
           />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          支持 JPG / PNG / WEBP / GIF 本地上传，选择后可拖动裁剪、缩放与旋转
+          {t("支持 JPG / PNG / WEBP / GIF 本地上传，选择后可拖动裁剪、缩放与旋转")}
         </p>
 
         {/* 昵称 / 账号 */}
@@ -589,19 +592,19 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                     setNicknameInput(user.nickname ?? "");
                   }
                 }}
-                placeholder="输入昵称"
-                aria-label="昵称输入框"
+                placeholder={t("输入昵称")}
+                aria-label={t("昵称输入框")}
                 maxLength={20}
                 className="h-9 w-40"
                 autoFocus
               />
-              <Button size="icon" variant="ghost" aria-label="保存昵称" onClick={handleSaveNickname}>
+              <Button size="icon" variant="ghost" aria-label={t("保存昵称")} onClick={handleSaveNickname}>
                 <Check className="h-4 w-4" />
               </Button>
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label="取消修改昵称"
+                aria-label={t("取消修改昵称")}
                 onClick={() => {
                   setEditing(false);
                   setNicknameInput(user.nickname ?? "");
@@ -616,22 +619,25 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                 setNicknameInput(user.nickname ?? "");
                 setEditing(true);
               }}
-              aria-label="编辑昵称"
-              title="点击修改昵称"
+              aria-label={t("编辑昵称")}
+              title={t("点击修改昵称")}
               className="group flex items-center gap-1.5 rounded-md px-2 py-1 text-xl font-bold transition-colors hover:bg-muted/60"
             >
-              {user.nickname || "点击设置昵称"}
+              {user.nickname || t("点击设置昵称")}
               <Pencil className="h-4 w-4 text-muted-foreground opacity-70 transition-opacity group-hover:opacity-100" />
             </button>
           )}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">账号：{user.username}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("账号：")}
+          {user.username}
+        </p>
         <Link
           href={`/users/${user.id}`}
           className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline"
         >
           <ExternalLink className="h-4 w-4" />
-          查看我的公开主页
+          {t("查看我的公开主页")}
         </Link>
       </div>
 
@@ -640,23 +646,23 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
         <TabsList className="mb-6 grid w-full max-w-3xl grid-cols-5">
           <TabsTrigger value="tool" className="gap-1 text-xs sm:text-sm">
             <Wrench className="h-4 w-4" />
-            工具创新
+            {t("工具创新")}
           </TabsTrigger>
           <TabsTrigger value="business" className="gap-1 text-xs sm:text-sm">
             <Briefcase className="h-4 w-4" />
-            创业创新
+            {t("创业创新")}
           </TabsTrigger>
           <TabsTrigger value="likes" className="gap-1 text-xs sm:text-sm">
             <Heart className="h-4 w-4" />
-            点赞
+            {t("点赞")}
           </TabsTrigger>
           <TabsTrigger value="favorites" className="gap-1 text-xs sm:text-sm">
             <Bookmark className="h-4 w-4" />
-            收藏
+            {t("收藏")}
           </TabsTrigger>
           <TabsTrigger value="audit" className="gap-1 text-xs sm:text-sm">
             <Activity className="h-4 w-4" />
-            AI 审计
+            {t("AI 审计")}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="tool">
@@ -672,7 +678,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
           <ReactionList items={favoriteComments} type="favorite" />
         </TabsContent>
         <TabsContent value="audit">
-          <div className="rounded-2xl border bg-white/70 p-5 backdrop-blur">
+          <div className="rounded-2xl border bg-card/70 p-5 backdrop-blur">
             <AuditPanel />
           </div>
         </TabsContent>
@@ -686,10 +692,12 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
         <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {detailPlan?.mode === "tool" ? "工具创新方案" : "创业创新方案"}
+              {detailPlan?.mode === "tool"
+                ? t("工具创新方案")
+                : t("创业创新方案")}
             </DialogTitle>
             <DialogDescription>
-              生成于 {detailPlan && formatTime(detailPlan.createdAt)}
+              {t("生成于")} {detailPlan && formatTime(detailPlan.createdAt)}
             </DialogDescription>
           </DialogHeader>
           {detailPlan && (
@@ -699,27 +707,29 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
                   href={`/plans/${detailPlan.id}`}
                   className="text-sm text-primary hover:underline"
                 >
-                  打开独立详情页
+                  {t("打开独立详情页")}
                 </Link>
                 <ExportButtons
                   content={detailPlan.content}
                   title={
-                    detailPlan.mode === "tool" ? "工具创新方案" : "创业创新方案"
+                    detailPlan.mode === "tool"
+                      ? t("工具创新方案")
+                      : t("创业创新方案")
                   }
                 />
               </div>
               <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
                 <p>
-                  <span className="font-semibold">痛点：</span>
-                  {detailPlan.painPoint || "未填写"}
+                  <span className="font-semibold">{t("痛点")}：</span>
+                  {detailPlan.painPoint || t("未填写")}
                 </p>
                 <p>
-                  <span className="font-semibold">需求：</span>
-                  {detailPlan.demand || "未填写"}
+                  <span className="font-semibold">{t("需求")}：</span>
+                  {detailPlan.demand || t("未填写")}
                 </p>
                 <p>
-                  <span className="font-semibold">奇思妙想：</span>
-                  {detailPlan.idea || "未填写"}
+                  <span className="font-semibold">{t("奇思妙想")}：</span>
+                  {detailPlan.idea || t("未填写")}
                 </p>
               </div>
               <Markdown content={detailPlan.content} />
@@ -755,7 +765,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
           className="gap-2 text-destructive"
         >
           <LogOut className="h-4 w-4" />
-          退出登录
+          {t("退出登录")}
         </Button>
       </div>
     </div>

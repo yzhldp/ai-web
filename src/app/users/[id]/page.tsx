@@ -12,6 +12,7 @@ import { Navbar } from "@/components/navbar";
 import { UserAvatar } from "@/components/user-avatar";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { getServerI18n } from "@/lib/i18n-server";
 
 /** 截取方案内容预览 */
 function preview(content: string, len = 90) {
@@ -22,8 +23,8 @@ function preview(content: string, len = 90) {
   return clean.length > len ? clean.slice(0, len) + "..." : clean;
 }
 
-function formatTime(date: Date) {
-  return new Date(date).toLocaleString("zh-CN", {
+function formatTime(date: Date, locale: string) {
+  return new Date(date).toLocaleString(locale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -41,6 +42,7 @@ export default async function UserProfilePage({
 }: {
   params: { id: string };
 }) {
+  const { lang, t } = getServerI18n();
   const viewer = await getCurrentUser();
   if (!viewer) {
     redirect("/login");
@@ -85,11 +87,11 @@ export default async function UserProfilePage({
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
-          {isOwner ? "返回个人主页" : "返回首页"}
+          {isOwner ? t("返回个人主页") : t("返回首页")}
         </Link>
 
         {/* 用户信息 */}
-        <div className="mb-8 flex flex-col items-center rounded-2xl border bg-white/70 p-8 text-center backdrop-blur">
+        <div className="mb-8 flex flex-col items-center rounded-2xl border bg-card/70 p-8 text-center backdrop-blur">
           <UserAvatar
             user={user}
             className="h-24 w-24 text-3xl"
@@ -97,12 +99,16 @@ export default async function UserProfilePage({
           />
           <h1 className="mt-3 text-xl font-bold">{displayName}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            账号：{user.username} · 加入于{" "}
-            {new Date(user.createdAt).toLocaleDateString("zh-CN")}
+            {t("账号：{username} · 加入于 {date}", {
+              username: user.username,
+              date: new Date(user.createdAt).toLocaleDateString(
+                lang === "en" ? "en-US" : "zh-CN"
+              ),
+            })}
           </p>
           <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
             <Globe className="h-4 w-4 text-emerald-600" />
-            公开项目 {plans.length} 个
+            {t("公开项目 {count} 个", { count: plans.length })}
           </div>
           {isOwner && (
             <Link
@@ -110,22 +116,22 @@ export default async function UserProfilePage({
               className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
             >
               <Settings className="h-4 w-4" />
-              管理我的项目与公开状态
+              {t("管理我的项目与公开状态")}
             </Link>
           )}
         </div>
 
         {/* 公开项目库 */}
         <div className="mb-4 flex items-center gap-2">
-          <h2 className="text-lg font-bold">公开项目</h2>
+          <h2 className="text-lg font-bold">{t("公开项目")}</h2>
           <span className="text-sm text-muted-foreground">
-            （仅展示该用户设为公开的项目）
+            {t("（仅展示该用户设为公开的项目）")}
           </span>
         </div>
 
         {plans.length === 0 ? (
-          <div className="rounded-2xl border bg-white/70 p-10 text-center text-sm text-muted-foreground backdrop-blur">
-            该用户暂未公开任何项目
+          <div className="rounded-2xl border bg-card/70 p-10 text-center text-sm text-muted-foreground backdrop-blur">
+            {t("该用户暂未公开任何项目")}
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -133,14 +139,14 @@ export default async function UserProfilePage({
               <Link
                 key={plan.id}
                 href={`/plans/${plan.id}`}
-                className="flex flex-col rounded-xl border bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
+                className="flex flex-col rounded-xl border bg-card p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
                       plan.mode === "tool"
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-sky-100 text-sky-700"
+                        ? "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                        : "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
                     }`}
                   >
                     {plan.mode === "tool" ? (
@@ -148,7 +154,7 @@ export default async function UserProfilePage({
                     ) : (
                       <Briefcase className="h-3 w-3" />
                     )}
-                    {plan.mode === "tool" ? "工具创新" : "创业创新"}
+                    {plan.mode === "tool" ? t("工具创新") : t("创业创新")}
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                     <MessageSquare className="h-3 w-3" />
@@ -159,7 +165,11 @@ export default async function UserProfilePage({
                   {preview(plan.content)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  更新于 {formatTime(plan.updatedAt)}
+                  {t("更新于")}{" "}
+                  {formatTime(
+                    plan.updatedAt,
+                    lang === "en" ? "en-US" : "zh-CN"
+                  )}
                 </p>
               </Link>
             ))}

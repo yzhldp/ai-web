@@ -1,9 +1,11 @@
 "use client";
 
 import { useId } from "react";
+import { useLanguage } from "@/components/language-provider";
 
 /** 卡通版创意助手头像（纯 SVG，无外部资源） */
 export function AssistantAvatar({ className = "" }: { className?: string }) {
+  const { t } = useLanguage();
   const uid = useId().replace(/:/g, "");
   const bodyId = `assistant-body-${uid}`;
   const faceId = `assistant-face-${uid}`;
@@ -13,7 +15,7 @@ export function AssistantAvatar({ className = "" }: { className?: string }) {
       viewBox="0 0 64 64"
       className={className}
       role="img"
-      aria-label="创意助手卡通形象"
+      aria-label={t("创意助手卡通形象")}
     >
       <defs>
         <linearGradient id={bodyId} x1="0" y1="0" x2="1" y2="1">

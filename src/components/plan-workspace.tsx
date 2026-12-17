@@ -38,6 +38,7 @@ import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
 import { KnowledgePanel } from "@/components/knowledge-panel";
 import { ApiKeyPanel } from "@/components/api-key-panel";
+import { useLanguage } from "@/components/language-provider";
 import type {
   AgentEvent,
   AgentPublicResult,
@@ -108,6 +109,7 @@ type TabKey = "plan" | "diagram" | "quality" | "sources" | "knowledge";
  * 左侧输入 + 右侧 Agent 可观测输出（方案 / 架构图 / 质检 / 依据 / 知识库）
  */
 export function PlanWorkspace({ mode }: { mode: PlanMode }) {
+  const { t } = useLanguage();
   const config = MODE_CONFIG[mode];
   const Icon = config.icon;
 
@@ -275,22 +277,22 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
           }),
         });
         const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || "方案保存失败");
+        if (!res.ok) throw new Error(payload.error || t("方案保存失败"));
         planIdRef.current = payload.plan.id;
         setPlanId(payload.plan.id);
-        toast.success("方案已生成并保存");
+        toast.success(t("方案已生成并保存"));
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "方案保存失败");
+        toast.error(err instanceof Error ? err.message : t("方案保存失败"));
       }
     },
-    [mode, painPoint, demand, idea, image]
+    [mode, painPoint, demand, idea, image, t]
   );
 
   /** 迭代完成后更新方案内容与全部 AI 元数据 */
   const updatePlan = useCallback(async (data: AgentPublicResult) => {
     const id = planIdRef.current;
     if (!id) {
-      toast.error("方案未保存，无法更新迭代结果");
+      toast.error(t("方案未保存，无法更新迭代结果"));
       return;
     }
     try {
@@ -306,12 +308,12 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
         }),
       });
       const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "方案更新失败");
-      toast.success("方案迭代完成，质检与架构图已同步更新");
+      if (!res.ok) throw new Error(payload.error || t("方案更新失败"));
+      toast.success(t("方案迭代完成，质检与架构图已同步更新"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "方案更新失败");
+      toast.error(err instanceof Error ? err.message : t("方案更新失败"));
     }
-  }, []);
+  }, [t]);
 
   /** 处理一条 SSE 事件 */
   const handleEvent = useCallback(
@@ -475,7 +477,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
 
       if (!res.ok || !res.body) {
         const err = await res.json().catch(() => null);
-        throw new Error(err?.error || "AI 生成失败，请稍后重试");
+        throw new Error(err?.error || t("AI 生成失败，请稍后重试"));
       }
 
       await readSSE(res, (payload) => {
@@ -491,16 +493,18 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             ? {
                 ...item,
                 status: controller.signal.aborted ? "skip" : "error",
-                detail: controller.signal.aborted ? "已停止生成" : "执行失败",
+                detail: controller.signal.aborted
+                  ? t("已停止生成")
+                  : t("执行失败"),
               }
             : item
         )
       );
       if (controller.signal.aborted) {
-        toast.info("已停止生成");
+        toast.info(t("已停止生成"));
         flushContent();
       } else {
-        toast.error(err instanceof Error ? err.message : "生成失败");
+        toast.error(err instanceof Error ? err.message : t("生成失败"));
       }
     } finally {
       setGenerating(false);
@@ -513,7 +517,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
   /** 生成新方案 */
   async function handleGenerate() {
     if (!painPoint.trim() && !demand.trim() && !idea.trim()) {
-      toast.error("请至少填写一项内容");
+      toast.error(t("请至少填写一项内容"));
       return;
     }
     await runAgentStream({ action: "generate" });
@@ -522,16 +526,16 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
   /** 基于当前方案迭代，重新执行完整 Agent 工作流 */
   async function handleIterate() {
     if (!extraInput.trim()) {
-      toast.error("请输入补充需求");
+      toast.error(t("请输入补充需求"));
       return;
     }
     if (!planIdRef.current) {
-      toast.error("请先生成方案");
+      toast.error(t("请先生成方案"));
       return;
     }
     const previous = content || fullContentRef.current;
     if (!previous.trim()) {
-      toast.error("当前方案内容为空，无法迭代");
+      toast.error(t("当前方案内容为空，无法迭代"));
       return;
     }
 
@@ -549,11 +553,11 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
   async function handleImageFile(file: File | undefined) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("请上传图片文件");
+      toast.error(t("请上传图片文件"));
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
-      toast.error("图片不能超过 8MB");
+      toast.error(t("图片不能超过 8MB"));
       return;
     }
 
@@ -561,14 +565,14 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
       const dataUrl = await compressImageFile(file, { maxSide: 1280, quality: 0.82 });
       setImage(dataUrl);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "图片处理失败");
+      toast.error(err instanceof Error ? err.message : t("图片处理失败"));
     }
   }
 
   function fillSample() {
-    setPainPoint(config.sample.painPoint);
-    setDemand(config.sample.demand);
-    setIdea(config.sample.idea);
+    setPainPoint(t(config.sample.painPoint));
+    setDemand(t(config.sample.demand));
+    setIdea(t(config.sample.idea));
   }
 
   const hasResult = Boolean(content || analysis || sources.length || quality);
@@ -581,7 +585,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5 }}
-          className="rounded-2xl border bg-white/70 p-4 backdrop-blur sm:p-6"
+          className="rounded-2xl border bg-card/70 p-4 backdrop-blur sm:p-6"
         >
           <div className="mb-5 flex items-center gap-3">
             <div
@@ -590,45 +594,45 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               <Icon className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl font-bold">{config.name}</h2>
-              <p className="text-sm text-muted-foreground">{config.subtitle}</p>
+              <h2 className="text-xl font-bold">{t(config.name)}</h2>
+              <p className="text-sm text-muted-foreground">{t(config.subtitle)}</p>
             </div>
             <button
               type="button"
               onClick={fillSample}
               className="shrink-0 text-xs text-primary hover:underline"
             >
-              填入示例
+              {t("填入示例")}
             </button>
           </div>
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-pain`}>痛点描述</Label>
+              <Label htmlFor={`${mode}-pain`}>{t("痛点描述")}</Label>
               <Textarea
                 id={`${mode}-pain`}
                 rows={3}
-                placeholder="你遇到了什么困扰或问题？"
+                placeholder={t("你遇到了什么困扰或问题？")}
                 value={painPoint}
                 onChange={(e) => setPainPoint(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-demand`}>需求描述</Label>
+              <Label htmlFor={`${mode}-demand`}>{t("需求描述")}</Label>
               <Textarea
                 id={`${mode}-demand`}
                 rows={3}
-                placeholder="你希望实现什么功能或目标？"
+                placeholder={t("你希望实现什么功能或目标？")}
                 value={demand}
                 onChange={(e) => setDemand(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-idea`}>奇思妙想</Label>
+              <Label htmlFor={`${mode}-idea`}>{t("奇思妙想")}</Label>
               <Textarea
                 id={`${mode}-idea`}
                 rows={3}
-                placeholder="你有哪些天马行空的想法？"
+                placeholder={t("你有哪些天马行空的想法？")}
                 value={idea}
                 onChange={(e) => setIdea(e.target.value)}
               />
@@ -637,16 +641,22 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             {/* 多模态参考图 */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label>参考图（可选）</Label>
-                <span className="text-[11px] text-muted-foreground">界面截图 / 手绘草图 / 白板照片</span>
+                <Label>{t("参考图（可选）")}</Label>
+                <span className="text-[11px] text-muted-foreground">
+                  {t("界面截图 / 手绘草图 / 白板照片")}
+                </span>
               </div>
               {image ? (
                 <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={image} alt="参考图预览" className="h-20 w-20 rounded object-cover" />
+                  <img
+                    src={image}
+                    alt={t("参考图预览")}
+                    className="h-20 w-20 rounded object-cover"
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted-foreground">
-                      已添加参考图，生成时由视觉模型识别其中的界面或草图信息。
+                      {t("已添加参考图，生成时由视觉模型识别其中的界面或草图信息。")}
                     </p>
                     <Button
                       size="sm"
@@ -655,14 +665,14 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                       onClick={() => setImage(null)}
                     >
                       <X className="h-3 w-3" />
-                      移除
+                      {t("移除")}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-primary">
                   <ImagePlus className="h-4 w-4" />
-                  上传参考图，让 AI 理解草图
+                  {t("上传参考图，让 AI 理解草图")}
                   <input
                     type="file"
                     accept="image/*"
@@ -685,10 +695,10 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-sm font-medium">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  深度 Agent 模式
+                  {t("深度 Agent 模式")}
                 </p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                  需求解析 → RAG 检索 → 工具调用 → 方案生成 → 质检；关闭后为单次快速生成
+                  {t("需求解析 → RAG 检索 → 工具调用 → 方案生成 → 质检；关闭后为单次快速生成")}
                 </p>
               </div>
               <span
@@ -715,12 +725,12 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               {generating ? (
                 <>
                   <Square className="h-4 w-4" />
-                  停止生成
+                  {t("停止生成")}
                 </>
               ) : (
                 <>
                   <Wand2 className="h-4 w-4" />
-                  创新合成
+                  {t("创新合成")}
                 </>
               )}
             </Button>
@@ -730,10 +740,10 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
                 <span className="flex items-center gap-1.5 text-sm font-medium">
                   <KeyRound className="h-4 w-4 text-primary" />
-                  使用自己的 AI Key
+                  {t("使用自己的 AI Key")}
                 </span>
                 <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  可选 · 展开配置
+                  {t("可选 · 展开配置")}
                   <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                 </span>
               </summary>
@@ -755,10 +765,10 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                   className="flex items-center gap-1.5 text-sm font-medium"
                 >
                   <Cpu className="h-4 w-4 text-primary" />
-                  AI 大模型
+                  {t("AI 大模型")}
                 </label>
                 <span className="text-[10px] text-muted-foreground">
-                  {generating ? "生成中不可切换" : "可随时切换"}
+                  {generating ? t("生成中不可切换") : t("可随时切换")}
                 </span>
               </div>
               <select
@@ -766,12 +776,13 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                 value={providerChoice}
                 onChange={(e) => handleProviderChange(e.target.value)}
                 disabled={generating}
-                aria-label="选择 AI 大模型"
-                className="mt-2 w-full rounded-md border bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={t("选择 AI 大模型")}
+                className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <option value="auto">
-                  自动选择（推荐
-                  {fallbackEnabled ? "，失败自动切换" : ""}）
+                  {t("自动选择（推荐")}
+                  {fallbackEnabled ? t("，失败自动切换") : ""}
+                  {t("）")}
                 </option>
                 {providers.map((provider) => (
                   <option
@@ -781,24 +792,28 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                   >
                     {provider.label} · {provider.model}
                     {!provider.enabled
-                      ? "（未配置）"
+                      ? t("（未配置）")
                       : provider.userConfigured
-                        ? "（我的 Key）"
+                        ? t("（我的 Key）")
                         : provider.primary
-                          ? "（默认）"
+                          ? t("（默认）")
                           : ""}
                   </option>
                 ))}
               </select>
               <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 {providers.filter((provider) => provider.enabled).length === 0
-                  ? "尚未配置可用模型，请设置 DEEPSEEK_API_KEY 等环境变量后再生成。"
+                  ? t("尚未配置可用模型，请设置 DEEPSEEK_API_KEY 等环境变量后再生成。")
                   : providerChoice === "auto"
-                    ? "按服务器优先级自动选择，调用失败时自动切换下一家。"
-                    : `优先使用 ${
+                    ? t("按服务器优先级自动选择，调用失败时自动切换下一家。")
+                    : `${t("优先使用")} ${
                         providers.find((item) => item.id === providerChoice)
                           ?.label ?? providerChoice
-                      }，${fallbackEnabled ? "失败时自动切换其他模型" : "已关闭自动切换"}。`}
+                      }${t("，")}${
+                        fallbackEnabled
+                          ? t("失败时自动切换其他模型")
+                          : t("已关闭自动切换")
+                      }${t("。")}`}
               </p>
             </div>
 
@@ -806,7 +821,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               {["Agent 工作流", "RAG 引用", "Function Calling", "多模态", "内容安全"].map(
                 (item) => (
                   <span key={item} className="rounded-full bg-muted px-2 py-0.5">
-                    {item}
+                    {t(item)}
                   </span>
                 )
               )}
@@ -819,7 +834,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="flex flex-col rounded-2xl border bg-white/70 p-4 backdrop-blur sm:p-6"
+          className="flex flex-col rounded-2xl border bg-card/70 p-4 backdrop-blur sm:p-6"
         >
           <div className="mb-4 flex items-center gap-3">
             <div
@@ -828,27 +843,27 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               <ListChecks className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl font-bold">Agent 工作台</h2>
-              <p className="text-sm text-muted-foreground">{config.desc}</p>
+              <h2 className="text-xl font-bold">{t("Agent 工作台")}</h2>
+              <p className="text-sm text-muted-foreground">{t(config.desc)}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               {hasResult && (
-                <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] text-emerald-700">
-                  已完成
+                <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  {t("已完成")}
                 </span>
               )}
               {providerInfo && (
                 <span
                   className={`max-w-[180px] truncate rounded-full px-2 py-1 text-[10px] ${
                     providerInfo.fallbacks > 0
-                      ? "bg-amber-50 text-amber-700"
-                      : "bg-sky-50 text-sky-700"
+                      ? "bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                      : "bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
                   }`}
                   title={`${providerInfo.label} · ${providerInfo.model}`}
                 >
                   {providerInfo.label} · {providerInfo.model}
                   {providerInfo.fallbacks > 0
-                    ? ` · 切换${providerInfo.fallbacks}次`
+                    ? `${t(" · 切换")}${providerInfo.fallbacks}${t("次")}`
                     : ""}
                 </span>
               )}
@@ -863,8 +878,9 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
               className="mt-3 rounded-lg border bg-background p-2.5 text-[11px]"
             >
               <summary className="cursor-pointer select-none font-medium text-muted-foreground">
-                模型调用链路 · 成功 {attempts.filter((item) => item.ok).length} 次 / 失败{" "}
-                {attempts.filter((item) => !item.ok).length} 次
+                {t("模型调用链路 · 成功")}{" "}
+                {attempts.filter((item) => item.ok).length} {t("次")} / {t("失败")}{" "}
+                {attempts.filter((item) => !item.ok).length} {t("次")}
               </summary>
               <ol className="mt-2 space-y-1.5">
                 {attempts.map((attempt, index) => (
@@ -899,23 +915,23 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             <TabsList className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-5">
               <TabsTrigger value="plan" className="gap-1 text-xs">
                 <ListChecks className="h-3.5 w-3.5" />
-                方案
+                {t("方案")}
               </TabsTrigger>
               <TabsTrigger value="diagram" className="gap-1 text-xs">
                 <Sparkles className="h-3.5 w-3.5" />
-                架构图
+                {t("架构图")}
               </TabsTrigger>
               <TabsTrigger value="quality" className="gap-1 text-xs">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                质检
+                {t("质检")}
               </TabsTrigger>
               <TabsTrigger value="sources" className="gap-1 text-xs">
                 <BookOpen className="h-3.5 w-3.5" />
-                依据
+                {t("依据")}
               </TabsTrigger>
               <TabsTrigger value="knowledge" className="gap-1 text-xs">
                 <Database className="h-3.5 w-3.5" />
-                知识库
+                {t("知识库")}
               </TabsTrigger>
             </TabsList>
 
@@ -927,7 +943,9 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                   <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center text-muted-foreground">
                     <Icon className="mb-3 h-10 w-10 opacity-30" />
                     <p className="text-sm">
-                      {generating ? "Agent 正在工作，请稍候..." : "方案将在这里流式展示"}
+                      {generating
+                        ? t("Agent 正在工作，请稍候...")
+                        : t("方案将在这里流式展示")}
                     </p>
                   </div>
                 )}
@@ -941,7 +959,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                 <Textarea
                   rows={2}
                   className="flex-1"
-                  placeholder="补充需求，迭代优化当前方案..."
+                  placeholder={t("补充需求，迭代优化当前方案...")}
                   value={extraInput}
                   onChange={(e) => setExtraInput(e.target.value)}
                 />
@@ -951,7 +969,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
                   className="h-auto"
                 >
                   <Send className="h-4 w-4" />
-                  发送
+                  {t("发送")}
                 </Button>
               </div>
             </TabsContent>
@@ -972,15 +990,15 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             <TabsContent value="sources" className="mt-3">
               <div className="h-[420px] space-y-5 overflow-y-auto pr-1 sm:h-[520px]">
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold">需求解析</h3>
+                  <h3 className="mb-2 text-sm font-semibold">{t("需求解析")}</h3>
                   <AnalysisPanel analysis={analysis} />
                 </section>
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold">工具调用轨迹</h3>
+                  <h3 className="mb-2 text-sm font-semibold">{t("工具调用轨迹")}</h3>
                   <ToolTraceList tools={tools} />
                 </section>
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold">知识库检索依据</h3>
+                  <h3 className="mb-2 text-sm font-semibold">{t("知识库检索依据")}</h3>
                   <SourceList sources={sources} content={content} />
                 </section>
               </div>

@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Sparkles,
 } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 
 /** 功能亮点卡片数据 */
 const FEATURES = [
@@ -48,12 +49,13 @@ const FEATURES = [
  * 渐变背景 + 大标题 + 核心价值介绍 + 功能亮点卡片，配合 Framer Motion 入场动效
  */
 export function HomeHero() {
+  const { t } = useLanguage();
   return (
     <div className="relative overflow-hidden">
       {/* 渐变背景装饰 */}
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-blue-50 via-background to-cyan-50" />
-      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-96 w-96 rounded-full bg-blue-300/40 blur-3xl" />
-      <div className="pointer-events-none absolute -right-24 top-40 -z-10 h-96 w-96 rounded-full bg-cyan-300/40 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-blue-50 via-background to-cyan-50 dark:from-slate-950 dark:via-background dark:to-slate-900" />
+      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-96 w-96 rounded-full bg-blue-300/40 blur-3xl dark:bg-blue-500/20" />
+      <div className="pointer-events-none absolute -right-24 top-40 -z-10 h-96 w-96 rounded-full bg-cyan-300/40 blur-3xl dark:bg-cyan-500/20" />
 
       <div className="mx-auto max-w-6xl px-4 py-16 md:py-24">
         {/* 主标题区 */}
@@ -63,18 +65,19 @@ export function HomeHero() {
           transition={{ duration: 0.7 }}
           className="mx-auto max-w-3xl text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border bg-white/60 px-4 py-1.5 text-sm font-medium text-primary backdrop-blur">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border bg-card/60 px-4 py-1.5 text-sm font-medium text-primary backdrop-blur">
             <Sparkles className="h-4 w-4" />
-            让每一个灵感都有机会变成现实
+            {t("让每一个灵感都有机会变成现实")}
           </div>
           <h1 className="text-4xl font-black leading-tight tracking-tight md:text-6xl">
             <span className="bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 bg-clip-text text-transparent">
-              零散灵感，一键成雏形
+              {t("零散灵感，一键成雏形")}
             </span>
           </h1>
           <p className="mt-6 text-lg text-muted-foreground md:text-xl">
-            你只需要输入痛点、需求与奇思妙想，AI
-            整合收拢、补全逻辑，生成完整的项目雏形规划，让创意快速落地。
+            {t(
+              "你只需要输入痛点、需求与奇思妙想，AI 整合收拢、补全逻辑，生成完整的项目雏形规划，让创意快速落地。"
+            )}
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -82,15 +85,15 @@ export function HomeHero() {
               className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-cyan-500 px-6 py-3 font-semibold text-white shadow-lg shadow-blue-500/30 transition-transform hover:scale-105"
             >
               <Wrench className="h-5 w-5" />
-              开始工具创新
+              {t("开始工具创新")}
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href="/business"
-              className="inline-flex items-center gap-2 rounded-lg border bg-white/70 px-6 py-3 font-semibold text-foreground backdrop-blur transition-colors hover:bg-white"
+              className="inline-flex items-center gap-2 rounded-lg border bg-card/70 px-6 py-3 font-semibold text-foreground backdrop-blur transition-colors hover:bg-card"
             >
               <Briefcase className="h-5 w-5" />
-              开始创业创新
+              {t("开始创业创新")}
             </Link>
           </div>
         </motion.div>
@@ -106,15 +109,15 @@ export function HomeHero() {
             >
               <Link
                 href={feature.href}
-                className="group block h-full rounded-2xl border bg-white/70 p-6 backdrop-blur transition-all hover:-translate-y-1 hover:shadow-xl"
+                className="group block h-full rounded-2xl border bg-card/70 p-6 backdrop-blur transition-all hover:-translate-y-1 hover:shadow-xl"
               >
                 <div
                   className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${feature.color} text-white`}
                 >
                   <feature.icon className="h-6 w-6" />
                 </div>
-                <h3 className="mb-2 text-lg font-bold">{feature.title}</h3>
-                <p className="text-sm text-muted-foreground">{feature.desc}</p>
+                <h3 className="mb-2 text-lg font-bold">{t(feature.title)}</h3>
+                <p className="text-sm text-muted-foreground">{t(feature.desc)}</p>
               </Link>
             </motion.div>
           ))}
@@ -127,7 +130,7 @@ export function HomeHero() {
           transition={{ duration: 0.6, delay: 0.6 }}
           className="mt-20 text-center"
         >
-          <h2 className="mb-8 text-2xl font-bold">三步生成你的项目雏形</h2>
+          <h2 className="mb-8 text-2xl font-bold">{t("三步生成你的项目雏形")}</h2>
           <div className="grid gap-6 md:grid-cols-3">
             {[
               { step: "01", title: "输入碎片", desc: "填写痛点、需求、奇思妙想" },
@@ -136,13 +139,13 @@ export function HomeHero() {
             ].map((item) => (
               <div
                 key={item.step}
-                className="rounded-2xl border bg-white/70 p-6 backdrop-blur"
+                className="rounded-2xl border bg-card/70 p-6 backdrop-blur"
               >
                 <div className="mb-3 text-3xl font-black text-primary/30">
                   {item.step}
                 </div>
-                <h3 className="mb-1 font-semibold">{item.title}</h3>
-                <p className="text-sm text-muted-foreground">{item.desc}</p>
+                <h3 className="mb-1 font-semibold">{t(item.title)}</h3>
+                <p className="text-sm text-muted-foreground">{t(item.desc)}</p>
               </div>
             ))}
           </div>

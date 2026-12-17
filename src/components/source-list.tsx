@@ -3,6 +3,7 @@
 import { memo, useMemo, useState } from "react";
 import { BookOpen, ChevronDown, Hash, Library, ShieldAlert, ShieldCheck } from "lucide-react";
 import { verifyCitations } from "@/lib/citation";
+import { useLanguage } from "@/components/language-provider";
 import type { PlanAnalysis, SourceRef, ToolTrace } from "@/lib/agent/types";
 
 /**
@@ -16,13 +17,14 @@ export const SourceList = memo(function SourceList({
   sources: SourceRef[];
   content?: string;
 }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState<string | null>(null);
   const citations = useMemo(() => verifyCitations(content, sources), [content, sources]);
 
   if (!sources.length) {
     return (
       <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        本轮未检索到高相关度知识库内容，方案基于通用经验生成。
+        {t("本轮未检索到高相关度知识库内容，方案基于通用经验生成。")}
       </div>
     );
   }
@@ -30,16 +32,16 @@ export const SourceList = memo(function SourceList({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>混合检索：BM25 0.4 + 稀疏向量余弦 0.6</span>
-        <span>共 {sources.length} 条</span>
+        <span>{t("混合检索：BM25 0.4 + 稀疏向量余弦 0.6")}</span>
+        <span>{t("共")} {sources.length} {t("条")}</span>
       </div>
 
       {content ? (
         <div
           className={`rounded-lg border p-3 text-xs ${
             citations.ungroundedIndexes.length || citations.unmatchedIndexes.length
-              ? "border-amber-200 bg-amber-50/70 text-amber-800"
-              : "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+              ? "border-amber-200 bg-amber-50/70 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+              : "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
           }`}
         >
           <p className="flex items-center gap-1.5 font-medium">
@@ -48,16 +50,16 @@ export const SourceList = memo(function SourceList({
             ) : (
               <ShieldCheck className="h-3.5 w-3.5" />
             )}
-            引用校验：正文 {citations.markerCount} 处引用，覆盖 {citations.citedSources}/
-            {citations.totalSources} 条依据
+            {t("引用校验：正文")} {citations.markerCount} {t("处引用，覆盖")}{" "}
+            {citations.citedSources}/{citations.totalSources} {t("条依据")}
           </p>
           <p className="mt-1 leading-relaxed">
-            原文可回查 {citations.groundedSources}/{citations.totalSources} 条
+            {t("原文可回查")} {citations.groundedSources}/{citations.totalSources} {t("条")}
             {citations.unmatchedIndexes.length
-              ? ` · 无效编号 [${citations.unmatchedIndexes.join(",")}]`
-              : " · 未发现无效编号"}
+              ? ` · ${t("无效编号")} [${citations.unmatchedIndexes.join(",")}]`
+              : ` · ${t("未发现无效编号")}`}
             {citations.ungroundedIndexes.length
-              ? ` · 被引用但未回查原文 [${citations.ungroundedIndexes.join(",")}]`
+              ? ` · ${t("被引用但未回查原文")} [${citations.ungroundedIndexes.join(",")}]`
               : ""}
           </p>
         </div>
@@ -83,9 +85,9 @@ export const SourceList = memo(function SourceList({
                     {source.category}
                   </span>
                   {source.sourceType === "resource" ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                       <Library className="h-2.5 w-2.5" />
-                      我的资源
+                      {t("我的资源")}
                     </span>
                   ) : null}
                 </div>
@@ -106,40 +108,40 @@ export const SourceList = memo(function SourceList({
             </button>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2 text-[10px] text-muted-foreground">
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
-                融合 {source.score}
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                {t("融合")} {source.score}
               </span>
-              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">
-                向量 {source.cosine}
+              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                {t("向量")} {source.cosine}
               </span>
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
                 BM25 {source.bm25}
               </span>
               <span
                 className={`rounded px-1.5 py-0.5 ${
                   citations.items[index]?.cited
-                    ? "bg-indigo-50 text-indigo-700"
+                    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
                     : "bg-muted text-muted-foreground"
                 }`}
               >
                 {citations.items[index]?.cited
-                  ? `引用×${citations.items[index]?.count}`
-                  : "未引用"}
+                  ? `${t("引用")}×${citations.items[index]?.count}`
+                  : t("未引用")}
               </span>
               <span
                 className={`rounded px-1.5 py-0.5 ${
                   source.grounded === true
-                    ? "bg-emerald-50 text-emerald-700"
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
                     : source.grounded === false
-                      ? "bg-rose-50 text-rose-700"
+                      ? "bg-rose-50 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                       : "bg-muted text-muted-foreground"
                 }`}
               >
                 {source.grounded === true
-                  ? "原文命中"
+                  ? t("原文命中")
                   : source.grounded === false
-                    ? "原文未回查"
-                    : "未记录"}
+                    ? t("原文未回查")
+                    : t("未记录")}
               </span>
               {source.matched?.slice(0, 4).map((token) => (
                 <span key={token} className="inline-flex items-center gap-0.5">
@@ -161,22 +163,23 @@ export const AnalysisPanel = memo(function AnalysisPanel({
 }: {
   analysis: PlanAnalysis | null;
 }) {
+  const { t } = useLanguage();
   if (!analysis) {
     return (
       <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        暂无解析结果
+        {t("暂无解析结果")}
       </p>
     );
   }
 
   const groups = [
-    { title: "一句话概括", items: [analysis.summary] },
-    { title: "所属领域", items: [analysis.domain] },
-    { title: "目标用户", items: analysis.targetUsers },
-    { title: "核心痛点", items: analysis.painPoints },
-    { title: "核心功能", items: analysis.keyFeatures },
-    { title: "约束条件", items: analysis.constraints },
-    { title: "检索关键词", items: analysis.keywords },
+    { title: t("一句话概括"), items: [analysis.summary] },
+    { title: t("所属领域"), items: [analysis.domain] },
+    { title: t("目标用户"), items: analysis.targetUsers },
+    { title: t("核心痛点"), items: analysis.painPoints },
+    { title: t("核心功能"), items: analysis.keyFeatures },
+    { title: t("约束条件"), items: analysis.constraints },
+    { title: t("检索关键词"), items: analysis.keywords },
   ].filter((group) => group.items.length > 0);
 
   return (
@@ -202,10 +205,11 @@ export const AnalysisPanel = memo(function AnalysisPanel({
 
 /** 工具调用轨迹 */
 export const ToolTraceList = memo(function ToolTraceList({ tools }: { tools: ToolTrace[] }) {
+  const { t } = useLanguage();
   if (!tools.length) {
     return (
       <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        快速模式未调用工具
+        {t("快速模式未调用工具")}
       </p>
     );
   }
@@ -218,7 +222,7 @@ export const ToolTraceList = memo(function ToolTraceList({ tools }: { tools: Too
             <BookOpen className="h-3.5 w-3.5 text-primary" />
             <span className="font-mono text-xs font-semibold">{tool.name}</span>
             <span className="ml-auto text-[10px] text-muted-foreground">
-              {tool.durationMs ? `${tool.durationMs}ms` : "规则引擎"}
+              {tool.durationMs ? `${tool.durationMs}ms` : t("规则引擎")}
             </span>
           </div>
           <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/60 p-2 text-[11px] leading-relaxed">

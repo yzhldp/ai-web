@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Lightbulb, Wrench, Rocket } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 
 /**
  * 漫画小人动态动画（登录页左侧）
@@ -77,6 +78,7 @@ function CloudBubble({
 
 /** 合并后的「项目雏形」云朵大气泡 */
 function IdeaCloud() {
+  const { t } = useLanguage();
   return (
     <div className="relative">
       <svg width="130" height="78" viewBox="0 0 130 78" fill="none">
@@ -91,13 +93,14 @@ function IdeaCloud() {
         <rect x="20" y="40" width="90" height="30" rx="15" fill="url(#idea-cloud)" />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center pb-2 text-base font-bold text-white">
-        项目雏形
+        {t("项目雏形")}
       </span>
     </div>
   );
 }
 
 export function ComicCharacter() {
+  const { t } = useLanguage();
   return (
     <div className="relative flex h-[420px] w-[400px] flex-col items-center justify-end overflow-hidden rounded-3xl shadow-xl">
       {/* 左右分半大背景：工具创新 | 创业创新，使用真实场景图片占满 */}
@@ -113,7 +116,7 @@ export function ComicCharacter() {
           <div className="relative flex h-full flex-col items-center justify-center gap-2">
             <Wrench className="h-14 w-14 text-white/85" strokeWidth={1.5} />
             <span className="text-base font-bold tracking-wider text-white drop-shadow">
-              工具创新
+              {t("工具创新")}
             </span>
           </div>
         </div>
@@ -127,7 +130,7 @@ export function ComicCharacter() {
           <div className="relative flex h-full flex-col items-center justify-center gap-2">
             <Rocket className="h-14 w-14 text-white/85" strokeWidth={1.5} />
             <span className="text-base font-bold tracking-wider text-white drop-shadow">
-              创业创新
+              {t("创业创新")}
             </span>
           </div>
         </div>
@@ -163,7 +166,7 @@ export function ComicCharacter() {
               ease: "easeInOut",
             }}
           >
-            <CloudBubble label={bubble.label} fill={bubble.fill} text={bubble.text} />
+            <CloudBubble label={t(bubble.label)} fill={bubble.fill} text={bubble.text} />
           </motion.div>
         ))}
 
@@ -220,7 +223,7 @@ export function ComicCharacter() {
       >
         <Image
           src="/images/character.webp"
-          alt="正在思考创意的年轻人"
+          alt={t("正在思考创意的年轻人")}
           width={152}
           height={152}
           priority

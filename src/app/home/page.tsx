@@ -5,6 +5,7 @@ import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
 import { UserAvatar } from "@/components/user-avatar";
 import { prisma } from "@/lib/db";
+import { getServerI18n } from "@/lib/i18n-server";
 
 // 社区精选依赖数据库实时数据，禁用静态预渲染
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ function preview(content: string, len = 110) {
  * 包含产品介绍与社区公开项目精选
  */
 export default async function HomePage() {
+  const { t } = getServerI18n();
   // 社区精选：最新公开方案，便于发现他人项目并进入评论区交流
   const publicPlans = await prisma.projectPlan.findMany({
     where: { visibility: "public" },
@@ -49,16 +51,16 @@ export default async function HomePage() {
           <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" />
-              <h2 className="text-2xl font-bold">社区精选项目</h2>
+              <h2 className="text-2xl font-bold">{t("社区精选项目")}</h2>
               <span className="text-sm text-muted-foreground">
-                看看大家在做什么，进入评论区交流
+                {t("看看大家在做什么，进入评论区交流")}
               </span>
             </div>
           </div>
 
           {publicPlans.length === 0 ? (
-            <div className="rounded-2xl border bg-white/70 p-10 text-center text-sm text-muted-foreground backdrop-blur">
-              暂无公开项目，去个人主页把项目设为公开，让更多人看到你的创意吧
+            <div className="rounded-2xl border bg-card/70 p-10 text-center text-sm text-muted-foreground backdrop-blur">
+              {t("暂无公开项目，去个人主页把项目设为公开，让更多人看到你的创意吧")}
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -67,14 +69,14 @@ export default async function HomePage() {
                 return (
                   <div
                     key={plan.id}
-                    className="flex flex-col rounded-2xl border bg-white/70 p-5 backdrop-blur transition-all hover:-translate-y-1 hover:shadow-xl"
+                    className="flex flex-col rounded-2xl border bg-card/70 p-5 backdrop-blur transition-all hover:-translate-y-1 hover:shadow-xl"
                   >
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
                           plan.mode === "tool"
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-sky-100 text-sky-700"
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                            : "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
                         }`}
                       >
                         {plan.mode === "tool" ? (
@@ -82,7 +84,7 @@ export default async function HomePage() {
                         ) : (
                           <Briefcase className="h-3 w-3" />
                         )}
-                        {plan.mode === "tool" ? "工具创新" : "创业创新"}
+                        {plan.mode === "tool" ? t("工具创新") : t("创业创新")}
                       </span>
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <MessageSquare className="h-3 w-3" />
@@ -113,7 +115,7 @@ export default async function HomePage() {
                         href={`/plans/${plan.id}`}
                         className="text-xs text-muted-foreground hover:text-foreground"
                       >
-                        查看项目 →
+                        {t("查看项目 →")}
                       </Link>
                     </div>
                   </div>

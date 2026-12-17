@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -61,6 +62,7 @@ function cleanContent(content: string) {
  */
 export function FloatingAssistant() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -149,7 +151,7 @@ export function FloatingAssistant() {
     }
   }, [open]);
 
-  async function send(raw: string) {
+  async function send(raw: string, matchText?: string) {
     const text = raw.trim();
     if (!text || loading) return;
 
@@ -160,7 +162,7 @@ export function FloatingAssistant() {
     ]);
 
     // 1. 本地 FAQ / 页面跳转：不依赖 AI
-    const local = matchLocalIntent(text);
+    const local = matchLocalIntent(matchText ?? text);
     if (local) {
       window.setTimeout(() => {
         setMessages((previous) => [
@@ -172,7 +174,7 @@ export function FloatingAssistant() {
       if (local.path) {
         window.setTimeout(() => {
           router.push(local.path as string);
-          toast.success("已为你跳转");
+          toast.success(t("已为你跳转"));
         }, 650);
       }
       return;
@@ -187,7 +189,7 @@ export function FloatingAssistant() {
         body: JSON.stringify({ message: text }),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || "助手暂时不可用");
+      if (!response.ok) throw new Error(data?.error || t("助手暂时不可用"));
 
       const rawReply =
         typeof data?.reply === "string" && data.reply.trim()
@@ -297,19 +299,23 @@ export function FloatingAssistant() {
 
   const statusText =
     aiOnline === false
-      ? "离线问答模式 · 可拖动"
+      ? t("离线问答模式 · 可拖动")
       : aiOnline
-        ? "AI 在线 · 可拖动"
-        : "项目问答 · 可拖动";
+        ? t("AI 在线 · 可拖动")
+        : t("项目问答 · 可拖动");
 
   return (
     <>
       {/* 可拖动卡通悬浮球 */}
       <button
         type="button"
-        aria-label={open ? "关闭创意助手（可拖动）" : "打开创意助手（可拖动）"}
+        aria-label={
+          open
+            ? t("关闭创意助手（可拖动）")
+            : t("打开创意助手（可拖动）")
+        }
         aria-expanded={open}
-        title="可拖动，点击聊天"
+        title={t("可拖动，点击聊天")}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -336,7 +342,7 @@ export function FloatingAssistant() {
           className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
             aiOnline ? "bg-emerald-400" : "bg-amber-400"
           }`}
-          title={aiOnline ? "AI 已接入" : "离线问答模式"}
+          title={aiOnline ? t("AI 已接入") : t("离线问答模式")}
         />
       </button>
 
@@ -362,12 +368,12 @@ export function FloatingAssistant() {
                 <AssistantAvatar className="h-8 w-8" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">创意小蓝</p>
+                <p className="text-sm font-semibold">{t("创意小蓝")}</p>
                 <p className="truncate text-[11px] text-white/80">{statusText}</p>
               </div>
               <button
                 type="button"
-                aria-label="关闭创意助手"
+                aria-label={t("关闭创意助手")}
                 onClick={() => setOpen(false)}
                 className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/25"
               >
@@ -385,7 +391,7 @@ export function FloatingAssistant() {
                   <div className="flex items-start gap-2">
                     <AssistantAvatar className="mt-0.5 h-7 w-7 shrink-0" />
                     <div className="rounded-xl rounded-tl-sm bg-muted px-3 py-2 text-xs leading-relaxed">
-                      你好，我是创意小蓝。可以拖动我到任意位置，也可以问我项目使用问题或让我帮你跳转页面。
+                      {t("你好，我是创意小蓝。可以拖动我到任意位置，也可以问我项目使用问题或让我帮你跳转页面。")}
                     </div>
                   </div>
 
@@ -394,10 +400,10 @@ export function FloatingAssistant() {
                       <button
                         key={question}
                         type="button"
-                        onClick={() => send(question)}
+                        onClick={() => send(t(question), question)}
                         className="block w-full rounded-lg border bg-background px-2.5 py-1.5 text-left text-[11px] transition-colors hover:border-primary/40 hover:bg-primary/5"
                       >
-                        {question}
+                        {t(question)}
                       </button>
                     ))}
                   </div>
@@ -430,7 +436,7 @@ export function FloatingAssistant() {
                 <div className="flex items-start gap-2">
                   <AssistantAvatar className="mt-0.5 h-7 w-7 shrink-0" />
                   <div className="rounded-xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    正在思考...
+                    {t("正在思考...")}
                   </div>
                 </div>
               )}
@@ -448,15 +454,15 @@ export function FloatingAssistant() {
                 ref={inputRef}
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder="问项目问题，或说「跳转到工具创新」"
+                placeholder={t("问项目问题，或说「跳转到工具创新」")}
                 className="flex-1 text-xs"
                 maxLength={500}
-                aria-label="向创意助手提问"
+                aria-label={t("向创意助手提问")}
               />
               <Button
                 type="submit"
                 size="icon"
-                aria-label="发送消息"
+                aria-label={t("发送消息")}
                 disabled={loading || !input.trim()}
               >
                 <Send className="h-4 w-4" />
@@ -465,8 +471,8 @@ export function FloatingAssistant() {
 
             <p className="border-t bg-muted/30 px-3 py-1.5 text-center text-[10px] text-muted-foreground">
               {aiOnline === false
-                ? "未接入 AI，仍可回答项目问题与跳转页面"
-                : "支持项目问答、功能说明与页面跳转"}
+                ? t("未接入 AI，仍可回答项目问题与跳转页面")
+                : t("支持项目问答、功能说明与页面跳转")}
             </p>
           </motion.div>
         )}

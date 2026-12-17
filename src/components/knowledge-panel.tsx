@@ -5,6 +5,7 @@ import { Database, Loader2, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SourceRef } from "@/lib/agent/types";
+import { useLanguage } from "@/components/language-provider";
 
 interface KnowledgeStats {
   documents: number;
@@ -63,6 +64,7 @@ const SAMPLE_QUERIES = ["AI 应用如何做 RAG", "小团队开发排期怎么�
  * 展示 RAG 语料规模与分类，并提供混合检索调试，便于评委验证检索效果。
  */
 export function KnowledgePanel() {
+  const { t } = useLanguage();
   const [stats, setStats] = useState<KnowledgeStats | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SourceRef[] | null>(null);
@@ -78,14 +80,14 @@ export function KnowledgePanel() {
     try {
       const res = await fetch("/api/knowledge");
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "知识库加载失败");
+      if (!res.ok) throw new Error(data.error || t("知识库加载失败"));
       setStats(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "知识库加载失败");
+      setError(err instanceof Error ? err.message : t("知识库加载失败"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadStats();
@@ -104,10 +106,10 @@ export function KnowledgePanel() {
         body: JSON.stringify({ query: keyword, topK: 5 }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "检索失败");
+      if (!res.ok) throw new Error(data.error || t("检索失败"));
       setResults(data.results ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "检索失败");
+      setError(err instanceof Error ? err.message : t("检索失败"));
     } finally {
       setSearching(false);
     }
@@ -117,7 +119,7 @@ export function KnowledgePanel() {
     return (
       <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        正在加载知识库索引...
+        {t("正在加载知识库索引...")}
       </div>
     );
   }
@@ -128,10 +130,10 @@ export function KnowledgePanel() {
     try {
       const res = await fetch("/api/knowledge/evaluate", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "评测失败");
+      if (!res.ok) throw new Error(data.error || t("评测失败"));
       setEvaluation(data);
     } catch (err) {
-      setEvalError(err instanceof Error ? err.message : "评测失败");
+      setEvalError(err instanceof Error ? err.message : t("评测失败"));
     } finally {
       setEvaluating(false);
     }
@@ -147,7 +149,7 @@ export function KnowledgePanel() {
         ].map((item) => (
           <div key={item.label} className="rounded-lg border bg-background p-3 text-center">
             <p className="text-lg font-bold text-primary">{item.value}</p>
-            <p className="text-[11px] text-muted-foreground">{item.label}</p>
+            <p className="text-[11px] text-muted-foreground">{t(item.label)}</p>
           </div>
         ))}
       </div>
@@ -155,7 +157,7 @@ export function KnowledgePanel() {
       <div className="rounded-lg border bg-background p-3">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
           <Database className="h-3.5 w-3.5 text-primary" />
-          内置知识库（随服务端打包，无需外部向量库）
+          {t("内置知识库（随服务端打包，无需外部向量库）")}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {stats?.docs.map((doc) => (
@@ -178,24 +180,24 @@ export function KnowledgePanel() {
             onKeyDown={(event) => {
               if (event.key === "Enter") handleSearch();
             }}
-            placeholder="输入关键词体验混合检索..."
-            aria-label="知识库检索关键词"
+            placeholder={t("输入关键词体验混合检索...")}
+            aria-label={t("知识库检索关键词")}
             className="flex-1"
           />
           <Button
             onClick={() => handleSearch()}
             disabled={searching || !query.trim()}
-            aria-label="检索知识库"
+            aria-label={t("检索知识库")}
             className="gap-1"
           >
             {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-            检索
+            {t("检索")}
           </Button>
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
             <Sparkles className="h-3 w-3" />
-            试试：
+            {t("试试：")}
           </span>
           {SAMPLE_QUERIES.map((sample) => (
             <button
@@ -204,7 +206,7 @@ export function KnowledgePanel() {
               onClick={() => handleSearch(sample)}
               className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
             >
-              {sample}
+              {t(sample)}
             </button>
           ))}
         </div>
@@ -215,7 +217,7 @@ export function KnowledgePanel() {
       {results && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            命中 {results.length} 条（融合得分 = 0.6 × 向量余弦 + 0.4 × BM25 归一化）
+            {t("命中")} {results.length} {t("条（融合得分 = 0.6 × 向量余弦 + 0.4 × BM25 归一化）")}
           </p>
           {results.map((item, index) => (
             <div key={item.id} className="rounded-lg border bg-background p-3">
@@ -240,9 +242,9 @@ export function KnowledgePanel() {
       <div className="rounded-lg border bg-background p-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold">检索质量评测</p>
+            <p className="text-xs font-semibold">{t("检索质量评测")}</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              内置 48 条标注查询，计算 Recall@K / HitRate / MRR / Precision / nDCG / 拒答准确率
+              {t("内置 48 条标注查询，计算 Recall@K / HitRate / MRR / Precision / nDCG / 拒答准确率")}
             </p>
           </div>
           <Button
@@ -257,7 +259,7 @@ export function KnowledgePanel() {
             ) : (
               <Sparkles className="h-3.5 w-3.5" />
             )}
-            {evaluating ? "评测中..." : "运行评测"}
+            {evaluating ? t("评测中...") : t("运行评测")}
           </Button>
         </div>
 
@@ -266,8 +268,9 @@ export function KnowledgePanel() {
         {evaluation && (
           <>
             <p className="mt-2 text-[11px] text-muted-foreground">
-              共 {evaluation.caseCount} 条：有答案 {evaluation.answerableCount} 条 · 无答案{" "}
-              {evaluation.noAnswerCount} 条 · 平均单条耗时 {evaluation.avgLatencyMs}ms
+              {t("共")} {evaluation.caseCount} {t("条：有答案")} {evaluation.answerableCount}{" "}
+              {t("条 · 无答案")} {evaluation.noAnswerCount} {t("条 · 平均单条耗时")}{" "}
+              {evaluation.avgLatencyMs}ms
             </p>
 
             <div className="mt-2 overflow-x-auto rounded-md border">
@@ -304,7 +307,7 @@ export function KnowledgePanel() {
               ].map((metric) => (
                 <div key={metric.label} className="rounded-md bg-muted/40 p-2 text-center">
                   <p className="text-sm font-bold text-primary">{metric.value}</p>
-                  <p className="text-[10px] text-muted-foreground">{metric.label}</p>
+                  <p className="text-[10px] text-muted-foreground">{t(metric.label)}</p>
                 </div>
               ))}
             </div>
@@ -319,8 +322,8 @@ export function KnowledgePanel() {
                     className="rounded bg-muted/30 px-2 py-1 text-[11px]"
                   >
                     <summary className="flex cursor-pointer list-none items-center gap-1.5">
-                      <span className="shrink-0 rounded bg-white px-1 text-[9px] text-muted-foreground">
-                        {CATEGORY_LABELS[item.category]}
+                      <span className="shrink-0 rounded bg-background px-1 text-[9px] text-muted-foreground">
+                        {t(CATEGORY_LABELS[item.category])}
                       </span>
                       <span className="min-w-0 flex-1 truncate" title={item.query}>
                         {item.query}
@@ -328,38 +331,38 @@ export function KnowledgePanel() {
                       <span
                         className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] ${
                           passed
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-red-50 text-red-700"
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-300"
                         }`}
                       >
                         {item.category === "no-answer"
                           ? item.refused
-                            ? "正确拒答"
-                            : "未拒答"
+                            ? t("正确拒答")
+                            : t("未拒答")
                           : item.hit
-                            ? "命中"
-                            : "未命中"}
+                            ? t("命中")
+                            : t("未命中")}
                       </span>
                       <span className="shrink-0 text-muted-foreground">
                         {item.category === "no-answer"
-                          ? `覆盖 ${Math.round(item.top1Coverage * 100)}%`
+                          ? `${t("覆盖")} ${Math.round(item.top1Coverage * 100)}%`
                           : `R ${Math.round(item.recall * 100)}%`}
                       </span>
                     </summary>
                     <div className="mt-1 space-y-0.5 pb-1 text-muted-foreground">
                       <p>
-                        期望：
+                        {t("期望：")}
                         {item.expectedDocIds.length
                           ? item.expectedDocIds.join("、")
-                          : "无（应拒答）"}
+                          : t("无（应拒答）")}
                         {item.firstRelevantRank
-                          ? ` · 首个命中名次 ${item.firstRelevantRank}`
+                          ? ` · ${t("首个命中名次")} ${item.firstRelevantRank}`
                           : ""}
                       </p>
                       {item.retrieved.slice(0, 3).map((doc, index) => (
                         <p key={`${doc.docId}-${index}`} className="truncate">
-                          Top{index + 1}：{doc.docTitle}（{doc.docId}） score{" "}
-                          {doc.score} · 覆盖 {Math.round(doc.coverage * 100)}%
+                          Top{index + 1}: {doc.docTitle} ({doc.docId}) score{" "}
+                          {doc.score} · {t("覆盖")} {Math.round(doc.coverage * 100)}%
                         </p>
                       ))}
                     </div>
@@ -369,9 +372,10 @@ export function KnowledgePanel() {
             </div>
 
             <p className="mt-2 text-[10px] text-muted-foreground">
-              拒答判定：Top-1 融合得分低于 {evaluation.refusalThreshold} 或实词覆盖率低于{" "}
-              {Math.round(evaluation.refusalCoverageThreshold * 100)}% 视为无可靠依据。指标用于开发期
-              对比检索策略，不代表线上真实查询分布。
+              {t("拒答判定：Top-1 融合得分低于")} {evaluation.refusalThreshold}{" "}
+              {t("或实词覆盖率低于")}{" "}
+              {Math.round(evaluation.refusalCoverageThreshold * 100)}%{" "}
+              {t("视为无可靠依据。指标用于开发期对比检索策略，不代表线上真实查询分布。")}
             </p>
           </>
         )}

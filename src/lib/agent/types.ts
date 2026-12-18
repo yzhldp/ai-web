@@ -123,6 +123,19 @@ export type AgentEvent =
   | { type: "done"; data: AgentPublicResult }
   | { type: "error"; message: string };
 
+/** 从个人主页 / 详情页载入工作台继续迭代的历史方案 */
+export interface InitialPlanData {
+  id: string;
+  painPoint: string;
+  demand: string;
+  idea: string;
+  content: string;
+  analysis: string | null;
+  sources: string | null;
+  quality: string | null;
+  diagram: string | null;
+}
+
 export interface AgentPublicResult {
   content: string;
   analysis: PlanAnalysis | null;

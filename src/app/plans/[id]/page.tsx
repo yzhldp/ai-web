@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Wrench, Briefcase, Globe, Lock } from "lucide-react";
+import { ArrowLeft, Wrench, Briefcase, Globe, Lock, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { UserAvatar } from "@/components/user-avatar";
 import { Markdown } from "@/components/markdown";
@@ -136,10 +136,21 @@ export default async function PlanDetailPage({
               </p>
             </div>
           </div>
-          <ExportButtons
-            content={plan.content}
-            title={isTool ? t("工具创新方案") : t("创业创新方案")}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {isOwner && (
+              <Link
+                href={`${isTool ? "/tool" : "/business"}?plan=${plan.id}`}
+                className="btn-shine inline-flex h-9 items-center gap-1.5 rounded-md bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 px-3 text-xs font-semibold text-white shadow-lg shadow-cyan-500/25 hover:from-blue-700 hover:via-sky-600 hover:to-cyan-600"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {t("继续迭代此方案")}
+              </Link>
+            )}
+            <ExportButtons
+              content={plan.content}
+              title={isTool ? t("工具创新方案") : t("创业创新方案")}
+            />
+          </div>
         </div>
 
         <TrustPanel

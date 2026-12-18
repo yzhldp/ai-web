@@ -8,6 +8,7 @@ import { readJsonBody } from "@/lib/security/request";
 import {
   loginSchema,
   nicknameSchema,
+  planUpdateSchema,
   registerSchema,
 } from "@/lib/validation";
 
@@ -123,5 +124,22 @@ describe("认证输入校验", () => {
     expect(nicknameSchema.safeParse({ nickname: "x".repeat(21) }).success).toBe(false);
     expect(nicknameSchema.safeParse({ nickname: "bad\u0007name" }).success).toBe(false);
     expect(nicknameSchema.safeParse({ nickname: 123 }).success).toBe(false);
+  });
+
+  it("方案迭代更新支持修改痛点、需求与想法", () => {
+    expect(
+      planUpdateSchema.safeParse({
+        painPoint: "新的痛点",
+        demand: "新的需求",
+        idea: "新的想法",
+      }).success
+    ).toBe(true);
+    expect(
+      planUpdateSchema.safeParse({ painPoint: "x".repeat(4001) }).success
+    ).toBe(false);
+    expect(
+      planUpdateSchema.safeParse({ idea: "新的想法", content: "更新后的方案" })
+        .success
+    ).toBe(true);
   });
 });

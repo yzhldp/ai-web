@@ -290,3 +290,74 @@ test("生成的方案会保存并可在详情页查看", async ({ page }) => {
   await expect(page.getByText("这是 E2E 验证内容", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("引用校验", { exact: false }).first()).toBeVisible();
 });
+
+test("个人主页可载入已保存方案继续迭代", async ({ page }) => {
+  await login(page);
+  await generatePlan(page);
+
+  let planId = "";
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get("/api/plans?mode=tool");
+        if (!response.ok()) return false;
+        const data = (await response.json()) as {
+          plans?: { id: string; content: string }[];
+        };
+        const plan = data.plans?.find((item) =>
+          item.content.includes("E2E 验证内容")
+        );
+        planId = plan?.id ?? "";
+        return Boolean(planId);
+      },
+      { timeout: 20_000 }
+    )
+    .toBe(true);
+
+  // 个人主页点击方案预览打开详情弹窗
+  await page.goto("/profile");
+  await page
+    .locator("button", { hasText: "E2E 验证内容" })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("link", { name: "继续迭代此方案" })
+  ).toBeVisible();
+  await page.getByRole("link", { name: "继续迭代此方案" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tool\\?plan=${planId}`), {
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByText("已载入历史方案", { exact: false })
+  ).toBeVisible();
+  await expect(page.locator("#tool-pain")).not.toHaveValue("");
+  await expect(
+    page.getByText("这是 E2E 验证内容", { exact: false }).first()
+  ).toBeVisible();
+
+  // 修改痛点并补充需求，触发迭代并回写方案
+  await page.locator("#tool-pain").fill("E2E 迭代后的新痛点");
+  await page
+    .getByPlaceholder("补充需求，迭代优化当前方案...")
+    .fill("增加会员积分体系");
+  await mockAgentStream(page);
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(
+    page.getByText("方案迭代完成", { exact: false })
+  ).toBeVisible({ timeout: 20_000 });
+
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get("/api/plans?mode=tool");
+        if (!response.ok()) return false;
+        const data = (await response.json()) as {
+          plans?: { id: string; painPoint: string }[];
+        };
+        const plan = data.plans?.find((item) => item.id === planId);
+        return plan?.painPoint === "E2E 迭代后的新痛点";
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(true);
+});

@@ -86,10 +86,26 @@ export async function PATCH(
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
-  const { content, analysis, sources, quality, diagram, visibility } = parsed.data;
+  const {
+    painPoint,
+    demand,
+    idea,
+    content,
+    analysis,
+    sources,
+    quality,
+    diagram,
+    visibility,
+  } = parsed.data;
 
-  // 内容迭代与可见性切换至少提交一项
-  if (content === undefined && visibility === undefined) {
+  // 内容迭代、输入素材修改与可见性切换至少提交一项
+  if (
+    content === undefined &&
+    visibility === undefined &&
+    painPoint === undefined &&
+    demand === undefined &&
+    idea === undefined
+  ) {
     return NextResponse.json({ error: "缺少需要更新的内容" }, { status: 400 });
   }
 
@@ -97,6 +113,9 @@ export async function PATCH(
     const updated = await prisma.projectPlan.update({
       where: { id: id },
       data: {
+        ...(painPoint !== undefined ? { painPoint } : {}),
+        ...(demand !== undefined ? { demand } : {}),
+        ...(idea !== undefined ? { idea } : {}),
         ...(content !== undefined ? { content } : {}),
         ...(analysis !== undefined ? { analysis } : {}),
         ...(sources !== undefined ? { sources } : {}),

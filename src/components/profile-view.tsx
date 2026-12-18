@@ -21,6 +21,7 @@ import {
   Bookmark,
   Camera,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
@@ -396,9 +397,13 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             {t("更新于")} {formatTime(plan.updatedAt)}
           </p>
         </div>
-        <p className="mb-4 flex-1 text-sm text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => setDetailPlan(plan)}
+          className="mb-4 flex-1 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
           {preview(plan.content)}
-        </p>
+        </button>
         <div className="flex gap-2">
           <Button
             size="sm"
@@ -735,21 +740,32 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             const { sources, quality, report } = getPlanTrust(detailPlan);
             return (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
                   <Link
-                    href={`/plans/${detailPlan.id}`}
-                    className="text-sm text-primary hover:underline"
+                    href={`${
+                      detailPlan.mode === "tool" ? "/tool" : "/business"
+                    }?plan=${detailPlan.id}`}
+                    className="btn-shine inline-flex h-9 items-center gap-1.5 rounded-md bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 px-4 text-sm font-semibold text-white shadow-lg shadow-cyan-500/25 hover:from-blue-700 hover:via-sky-600 hover:to-cyan-600"
                   >
-                    {t("打开独立详情页")}
+                    <Sparkles className="h-4 w-4" />
+                    {t("继续迭代此方案")}
                   </Link>
-                  <ExportButtons
-                    content={detailPlan.content}
-                    title={
-                      detailPlan.mode === "tool"
-                        ? t("工具创新方案")
-                        : t("创业创新方案")
-                    }
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/plans/${detailPlan.id}`}
+                      className="text-sm text-primary hover:underline"
+                    >
+                      {t("打开独立详情页")}
+                    </Link>
+                    <ExportButtons
+                      content={detailPlan.content}
+                      title={
+                        detailPlan.mode === "tool"
+                          ? t("工具创新方案")
+                          : t("创业创新方案")
+                      }
+                    />
+                  </div>
                 </div>
                 <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
                   <p>

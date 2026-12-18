@@ -53,8 +53,11 @@ export function formatZodError(error: z.ZodError): string {
   return error.issues[0]?.message ?? "请求参数不合法";
 }
 
-/** 方案更新请求（内容 / AI 元数据 / 公开与私有切换） */
+/** 方案更新请求（内容 / 输入素材 / AI 元数据 / 公开与私有切换） */
 export const planUpdateSchema = z.object({
+  painPoint: z.string().max(4000, "痛点描述不能超过 4000 字").optional(),
+  demand: z.string().max(4000, "需求描述不能超过 4000 字").optional(),
+  idea: z.string().max(4000, "奇思妙想不能超过 4000 字").optional(),
   content: z.string().min(1, "方案内容不能为空").max(60000).optional(),
   analysis: z.string().max(20000).nullable().optional(),
   sources: z.string().max(30000).nullable().optional(),

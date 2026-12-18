@@ -38,6 +38,9 @@ import {
 import { Markdown } from "@/components/markdown";
 import { AuditPanel } from "@/components/audit-panel";
 import { ExportButtons } from "@/components/export-buttons";
+import { TrustBadge, TrustPanel } from "@/components/trust-panel";
+import { computeTrustReport } from "@/lib/trust";
+import type { QualityReport, SourceRef } from "@/lib/agent/types";
 
 interface UserInfo {
   id: string;
@@ -53,9 +56,30 @@ interface PlanItem {
   demand: string;
   idea: string;
   content: string;
+  sources?: string | null;
+  quality?: string | null;
   visibility: "public" | "private";
   createdAt: string;
   updatedAt: string;
+}
+
+function parsePlanJSON<T>(value: string | null | undefined): T | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+function getPlanTrust(plan: PlanItem) {
+  const sources = parsePlanJSON<SourceRef[]>(plan.sources) ?? [];
+  const quality = parsePlanJSON<QualityReport>(plan.quality);
+  return {
+    sources,
+    quality,
+    report: computeTrustReport({ content: plan.content, sources, quality }),
+  };
 }
 
 /** 点赞 / 收藏的评论 */
@@ -330,6 +354,8 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
 
   /** 方案卡片 */
   function PlanCard({ plan }: { plan: PlanItem }) {
+    const { sources, quality, report } = getPlanTrust(plan);
+    const hasTrust = sources.length > 0 || quality !== null;
     return (
       <div className="flex flex-col rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -362,9 +388,14 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
             {plan.visibility === "public" ? t("公开") : t("私有")}
           </span>
         </div>
-        <p className="mb-1 text-xs text-muted-foreground">
-          {t("更新于")} {formatTime(plan.updatedAt)}
-        </p>
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+          {hasTrust ? (
+            <TrustBadge score={report.score} level={report.level} />
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {t("更新于")} {formatTime(plan.updatedAt)}
+          </p>
+        </div>
         <p className="mb-4 flex-1 text-sm text-muted-foreground">
           {preview(plan.content)}
         </p>
@@ -700,41 +731,50 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
               {t("生成于")} {detailPlan && formatTime(detailPlan.createdAt)}
             </DialogDescription>
           </DialogHeader>
-          {detailPlan && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link
-                  href={`/plans/${detailPlan.id}`}
-                  className="text-sm text-primary hover:underline"
-                >
-                  {t("打开独立详情页")}
-                </Link>
-                <ExportButtons
+          {detailPlan && (() => {
+            const { sources, quality, report } = getPlanTrust(detailPlan);
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link
+                    href={`/plans/${detailPlan.id}`}
+                    className="text-sm text-primary hover:underline"
+                  >
+                    {t("打开独立详情页")}
+                  </Link>
+                  <ExportButtons
+                    content={detailPlan.content}
+                    title={
+                      detailPlan.mode === "tool"
+                        ? t("工具创新方案")
+                        : t("创业创新方案")
+                    }
+                  />
+                </div>
+                <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+                  <p>
+                    <span className="font-semibold">{t("痛点")}：</span>
+                    {detailPlan.painPoint || t("未填写")}
+                  </p>
+                  <p>
+                    <span className="font-semibold">{t("需求")}：</span>
+                    {detailPlan.demand || t("未填写")}
+                  </p>
+                  <p>
+                    <span className="font-semibold">{t("奇思妙想")}：</span>
+                    {detailPlan.idea || t("未填写")}
+                  </p>
+                </div>
+                <TrustPanel
                   content={detailPlan.content}
-                  title={
-                    detailPlan.mode === "tool"
-                      ? t("工具创新方案")
-                      : t("创业创新方案")
-                  }
+                  sources={sources}
+                  quality={quality}
+                  sourcesHref={`/plans/${detailPlan.id}#sources`}
                 />
+                <Markdown content={detailPlan.content} />
               </div>
-              <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
-                <p>
-                  <span className="font-semibold">{t("痛点")}：</span>
-                  {detailPlan.painPoint || t("未填写")}
-                </p>
-                <p>
-                  <span className="font-semibold">{t("需求")}：</span>
-                  {detailPlan.demand || t("未填写")}
-                </p>
-                <p>
-                  <span className="font-semibold">{t("奇思妙想")}：</span>
-                  {detailPlan.idea || t("未填写")}
-                </p>
-              </div>
-              <Markdown content={detailPlan.content} />
-            </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

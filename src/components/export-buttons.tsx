@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, Printer } from "lucide-react";
+import { Copy, Download, Printer } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/components/language-provider";
 
@@ -22,8 +23,21 @@ export function ExportButtons({ content, title }: { content: string; title: stri
     URL.revokeObjectURL(url);
   }
 
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success(t("分享链接已复制"));
+    } catch {
+      toast.error(t("复制失败，请手动复制地址栏链接"));
+    }
+  }
+
   return (
-    <div className="flex gap-2 print:hidden">
+    <div className="flex flex-wrap gap-2 print:hidden">
+      <Button size="sm" variant="outline" className="gap-1" onClick={handleCopyLink}>
+        <Copy className="h-3.5 w-3.5" />
+        {t("复制分享链接")}
+      </Button>
       <Button size="sm" variant="outline" className="gap-1" onClick={handleDownload}>
         <Download className="h-3.5 w-3.5" />
         {t("导出 Markdown")}

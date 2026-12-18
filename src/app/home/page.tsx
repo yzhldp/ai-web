@@ -9,10 +9,14 @@ import {
 import { Navbar } from "@/components/navbar";
 import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
+import { InspirationTemplates } from "@/components/inspiration-templates";
 import { SpotlightCard } from "@/components/spotlight-card";
+import { TrustBadge } from "@/components/trust-panel";
 import { UserAvatar } from "@/components/user-avatar";
 import { prisma } from "@/lib/db";
 import { getServerI18n } from "@/lib/i18n-server";
+import { computeTrustReport } from "@/lib/trust";
+import type { QualityReport, SourceRef } from "@/lib/agent/types";
 
 // 社区精选依赖数据库实时数据，禁用静态预渲染
 export const dynamic = "force-dynamic";
@@ -26,32 +30,61 @@ function preview(content: string, len = 110) {
   return clean.length > len ? clean.slice(0, len) + "..." : clean;
 }
 
+function parseJSON<T>(value: string | null): T | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 首页 /home（需登录鉴权，由中间件保护）
  * 包含产品介绍与社区公开项目精选
  */
 export default async function HomePage() {
-  const { t } = getServerI18n();
+  const { lang, t } = getServerI18n();
+  const numberLocale = lang === "en" ? "en-US" : "zh-CN";
   // 社区精选：最新公开方案，便于发现他人项目并进入评论区交流
-  const publicPlans = await prisma.projectPlan.findMany({
-    where: { visibility: "public" },
-    orderBy: { updatedAt: "desc" },
-    take: 6,
-    select: {
-      id: true,
-      mode: true,
-      content: true,
-      updatedAt: true,
-      user: { select: { id: true, username: true, nickname: true, avatar: true } },
-      _count: { select: { comments: true } },
-    },
-  });
+  const [publicPlans, planCount, publicCount, commentCount, userCount] =
+    await Promise.all([
+      prisma.projectPlan.findMany({
+        where: { visibility: "public" },
+        orderBy: { updatedAt: "desc" },
+        take: 6,
+        select: {
+          id: true,
+          mode: true,
+          content: true,
+          sources: true,
+          quality: true,
+          updatedAt: true,
+          user: {
+            select: { id: true, username: true, nickname: true, avatar: true },
+          },
+          _count: { select: { comments: true } },
+        },
+      }),
+      prisma.projectPlan.count(),
+      prisma.projectPlan.count({ where: { visibility: "public" } }),
+      prisma.comment.count(),
+      prisma.user.count(),
+    ]);
+
+  const liveStats = [
+    { label: t("累计方案 {count}", { count: planCount.toLocaleString(numberLocale) }) },
+    { label: t("公开项目 {count}", { count: publicCount.toLocaleString(numberLocale) }) },
+    { label: t("评论互动 {count}", { count: commentCount.toLocaleString(numberLocale) }) },
+    { label: t("创作者 {count}", { count: userCount.toLocaleString(numberLocale) }) },
+  ];
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
       <main className="pt-24 lg:pt-16">
         <HomeHero />
+        <InspirationTemplates />
 
         {/* 社区精选：公开项目 */}
         <section
@@ -85,6 +118,24 @@ export default async function HomePage() {
             </Link>
           </div>
 
+          <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-white/60 bg-card/50 px-4 py-3 text-xs shadow-sm backdrop-blur-xl dark:border-white/10">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              {t("社区实时动态")}
+            </span>
+            {liveStats.map((stat) => (
+              <span
+                key={stat.label}
+                className="rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+              >
+                {stat.label}
+              </span>
+            ))}
+          </div>
+
           {publicPlans.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border/70 bg-card/60 p-10 text-center text-sm text-muted-foreground backdrop-blur-xl">
               {t("暂无公开项目，去个人主页把项目设为公开，让更多人看到你的创意吧")}
@@ -93,13 +144,20 @@ export default async function HomePage() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {publicPlans.map((plan) => {
                 const author = plan.user.nickname || plan.user.username;
+                const sources = parseJSON<SourceRef[]>(plan.sources) ?? [];
+                const quality = parseJSON<QualityReport>(plan.quality);
+                const trust = computeTrustReport({
+                  content: plan.content,
+                  sources,
+                  quality,
+                });
                 return (
                   <SpotlightCard
                     key={plan.id}
                     className="h-full rounded-2xl border border-white/60 bg-card/65 shadow-sm backdrop-blur-xl transition-all duration-300 hover:-translate-y-1.5 hover:border-primary/35 hover:shadow-2xl hover:shadow-primary/10 dark:border-white/10"
                   >
                     <div className="flex h-full flex-col p-5">
-                      <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
                             plan.mode === "tool"
@@ -114,10 +172,15 @@ export default async function HomePage() {
                           )}
                           {plan.mode === "tool" ? t("工具创新") : t("创业创新")}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                          <MessageSquare className="h-3 w-3" />
-                          {plan._count.comments}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {sources.length > 0 || quality !== null ? (
+                            <TrustBadge score={trust.score} level={trust.level} />
+                          ) : null}
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <MessageSquare className="h-3 w-3" />
+                            {plan._count.comments}
+                          </span>
+                        </div>
                       </div>
 
                       <Link

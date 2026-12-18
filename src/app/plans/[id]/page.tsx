@@ -8,6 +8,7 @@ import { PlanDiagram } from "@/components/plan-diagram";
 import { QualityReportView } from "@/components/quality-report";
 import { SourceList } from "@/components/source-list";
 import { ExportButtons } from "@/components/export-buttons";
+import { TrustPanel } from "@/components/trust-panel";
 import { CommentSection } from "@/components/comment-section";
 import { PageBackdrop } from "@/components/tech-backdrop";
 import type { QualityReport, SourceRef } from "@/lib/agent/types";
@@ -140,8 +141,16 @@ export default async function PlanDetailPage({
           />
         </div>
 
+        <TrustPanel
+          content={plan.content}
+          sources={sources}
+          quality={quality}
+          sourcesHref="#sources"
+          className="mb-6"
+        />
+
         <div className="rounded-2xl border bg-card p-6">
-          <Markdown content={plan.content} />
+          <Markdown content={plan.content} sources={sources} />
         </div>
 
         {/* AI 技术补齐产物：架构图 / 质检报告 / 检索依据 */}
@@ -160,7 +169,7 @@ export default async function PlanDetailPage({
         )}
 
         {sources.length > 0 && (
-          <div className="mt-6 rounded-2xl border bg-card p-6">
+          <div id="sources" className="mt-6 scroll-mt-24 rounded-2xl border bg-card p-6">
             <h2 className="mb-4 text-lg font-bold">{t("知识库检索依据")}</h2>
             <SourceList sources={sources} content={plan.content} />
           </div>

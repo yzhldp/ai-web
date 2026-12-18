@@ -38,7 +38,9 @@ import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
 import { KnowledgePanel } from "@/components/knowledge-panel";
 import { ApiKeyPanel } from "@/components/api-key-panel";
+import { TrustPanel } from "@/components/trust-panel";
 import { useLanguage } from "@/components/language-provider";
+import { takePlanDraft } from "@/lib/plan-draft";
 import type {
   AgentEvent,
   AgentPublicResult,
@@ -160,6 +162,16 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
   useEffect(() => {
     planIdRef.current = planId;
   }, [planId]);
+
+  // 读取首页灵感模板草稿并自动填入输入区
+  useEffect(() => {
+    const draft = takePlanDraft(mode);
+    if (!draft) return;
+    setPainPoint(draft.painPoint);
+    setDemand(draft.demand);
+    setIdea(draft.idea);
+    toast.success(t("已载入灵感模板：{title}", { title: draft.title }));
+  }, [mode, t]);
 
   // 加载可用模型列表，并恢复上次选择
   useEffect(() => {
@@ -907,6 +919,18 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             </details>
           )}
 
+          {content ? (
+            <div className="mt-3">
+              <TrustPanel
+                content={content}
+                sources={sources}
+                quality={quality}
+                variant="compact"
+                onViewSources={() => setTab("sources")}
+              />
+            </div>
+          ) : null}
+
           <Tabs
             value={tab}
             onValueChange={(value) => setTab(value as TabKey)}
@@ -938,7 +962,18 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             <TabsContent value="plan" className="mt-3 flex-1">
               <div className="h-[420px] overflow-y-auto rounded-lg border bg-background p-4 sm:h-[520px]">
                 {content ? (
-                  <Markdown content={content} />
+                  <Markdown
+                    content={content}
+                    sources={sources}
+                    onCitationClick={(index) => {
+                      setTab("sources");
+                      window.setTimeout(() => {
+                        document
+                          .getElementById(`source-${index}`)
+                          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 120);
+                    }}
+                  />
                 ) : (
                   <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center text-muted-foreground">
                     <Icon className="mb-3 h-10 w-10 opacity-30" />

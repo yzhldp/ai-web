@@ -35,6 +35,35 @@ export interface CitationReport {
   items: CitationItem[];
 }
 
+export interface CitationTextSegment {
+  type: "text" | "citation";
+  text: string;
+  index?: number;
+}
+
+/** 将一段文本拆分为普通文本与 [n] 引用标记，供渲染组件生成可点击引用 */
+export function splitCitationText(text: string): CitationTextSegment[] {
+  const segments: CitationTextSegment[] = [];
+  const pattern = /\[(\d{1,2})\]/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ type: "text", text: text.slice(lastIndex, match.index) });
+    }
+    segments.push({
+      type: "citation",
+      text: match[0],
+      index: Number(match[1]),
+    });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    segments.push({ type: "text", text: text.slice(lastIndex) });
+  }
+  return segments;
+}
+
 export function verifyCitations(content: string, sources: SourceRef[]): CitationReport {
   const counts = new Map<number, number>();
   const pattern = /\[(\d{1,2})\]/g;

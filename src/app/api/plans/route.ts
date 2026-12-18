@@ -83,33 +83,41 @@ export async function POST(request: Request) {
     visibility,
   } = parsed.data;
 
-  const plan = await prisma.projectPlan.create({
-    data: {
-      userId: user.id,
-      mode,
-      painPoint,
-      demand,
-      idea,
-      content,
-      analysis: analysis ?? null,
-      sources: sources ?? null,
-      quality: quality ?? null,
-      diagram: diagram ?? null,
-      hasImage: hasImage ?? false,
-      visibility,
-    },
-    select: {
-      id: true,
-      mode: true,
-      painPoint: true,
-      demand: true,
-      idea: true,
-      content: true,
-      visibility: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
+  try {
+    const plan = await prisma.projectPlan.create({
+      data: {
+        userId: user.id,
+        mode,
+        painPoint,
+        demand,
+        idea,
+        content,
+        analysis: analysis ?? null,
+        sources: sources ?? null,
+        quality: quality ?? null,
+        diagram: diagram ?? null,
+        hasImage: hasImage ?? false,
+        visibility,
+      },
+      select: {
+        id: true,
+        mode: true,
+        painPoint: true,
+        demand: true,
+        idea: true,
+        content: true,
+        visibility: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
 
-  return NextResponse.json({ plan });
+    return NextResponse.json({ plan });
+  } catch (error) {
+    console.error("[plans] 保存方案失败", error);
+    return NextResponse.json(
+      { error: "方案保存失败，请稍后重试" },
+      { status: 500 }
+    );
+  }
 }

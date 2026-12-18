@@ -288,8 +288,13 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
             hasImage: Boolean(image),
           }),
         });
-        const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || t("方案保存失败"));
+        const payload = (await res.json().catch(() => null)) as {
+          plan?: { id?: string };
+          error?: string;
+        } | null;
+        if (!res.ok || !payload?.plan?.id) {
+          throw new Error(payload?.error || t("方案保存失败"));
+        }
         planIdRef.current = payload.plan.id;
         setPlanId(payload.plan.id);
         toast.success(t("方案已生成并保存"));
@@ -319,8 +324,10 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
           diagram: data.diagram,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || t("方案更新失败"));
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) throw new Error(payload?.error || t("方案更新失败"));
       toast.success(t("方案迭代完成，质检与架构图已同步更新"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("方案更新失败"));

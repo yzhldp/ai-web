@@ -93,25 +93,33 @@ export async function PATCH(
     return NextResponse.json({ error: "缺少需要更新的内容" }, { status: 400 });
   }
 
-  const updated = await prisma.projectPlan.update({
-    where: { id: id },
-    data: {
-      ...(content !== undefined ? { content } : {}),
-      ...(analysis !== undefined ? { analysis } : {}),
-      ...(sources !== undefined ? { sources } : {}),
-      ...(quality !== undefined ? { quality } : {}),
-      ...(diagram !== undefined ? { diagram } : {}),
-      ...(visibility !== undefined ? { visibility } : {}),
-    },
-    select: {
-      id: true,
-      content: true,
-      visibility: true,
-      updatedAt: true,
-    },
-  });
+  try {
+    const updated = await prisma.projectPlan.update({
+      where: { id: id },
+      data: {
+        ...(content !== undefined ? { content } : {}),
+        ...(analysis !== undefined ? { analysis } : {}),
+        ...(sources !== undefined ? { sources } : {}),
+        ...(quality !== undefined ? { quality } : {}),
+        ...(diagram !== undefined ? { diagram } : {}),
+        ...(visibility !== undefined ? { visibility } : {}),
+      },
+      select: {
+        id: true,
+        content: true,
+        visibility: true,
+        updatedAt: true,
+      },
+    });
 
-  return NextResponse.json({ plan: updated });
+    return NextResponse.json({ plan: updated });
+  } catch (error) {
+    console.error("[plans] 更新方案失败", error);
+    return NextResponse.json(
+      { error: "方案更新失败，请稍后重试" },
+      { status: 500 }
+    );
+  }
 }
 
 /**

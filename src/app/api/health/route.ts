@@ -24,16 +24,13 @@ export async function GET() {
       },
       uptimeSeconds: Math.round(process.uptime()),
       checkLatencyMs: Date.now() - startedAt,
+      // 公开健康检查仅返回是否已配置模型，不暴露供应商列表与模型名称
       ai: {
         textModelConfigured: providers.configuredCount > 0,
         visionModelConfigured: Boolean(
           process.env.VISION_MODEL &&
             (process.env.VISION_API_KEY || process.env.DEEPSEEK_API_KEY)
         ),
-        primaryProvider: providers.primaryProvider,
-        fallbackEnabled: providers.fallbackEnabled,
-        configuredCount: providers.configuredCount,
-        providers: providers.providers,
       },
       timestamp: new Date().toISOString(),
     });

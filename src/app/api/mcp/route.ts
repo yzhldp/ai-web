@@ -1,6 +1,8 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
 import {
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_INFO,
@@ -12,7 +14,14 @@ import {
  * GET /api/mcp —— MCP 服务描述与工具清单
  * 无需登录，便于 MCP 客户端与评审快速发现服务能力。
  */
-export function GET() {
+export function GET(request: Request) {
+  const limited = rateLimit(`mcp:get:${getClientIp(request)}`, 60, 60_000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "请求过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
+  }
   return NextResponse.json(
     {
       ...MCP_SERVER_INFO,
@@ -41,7 +50,12 @@ export async function POST(request: Request) {
     const provided = auth?.startsWith("Bearer ")
       ? auth.slice("Bearer ".length)
       : headerKey;
-    if (provided !== configuredKey) {
+    const expectedBuffer = Buffer.from(configuredKey);
+    const providedBuffer = Buffer.from(provided ?? "");
+    const keyMatches =
+      expectedBuffer.length === providedBuffer.length &&
+      timingSafeEqual(expectedBuffer, providedBuffer);
+    if (!keyMatches) {
       return NextResponse.json(
         {
           jsonrpc: "2.0",
@@ -89,21 +103,22 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  const body = await readJsonBody(request, 64 * 1024);
+  if (!body.ok) {
     return NextResponse.json(
       {
         jsonrpc: "2.0",
         id: null,
-        error: { code: -32700, message: "Parse error" },
+        error: {
+          code: body.status === 413 ? -32600 : -32700,
+          message: body.status === 413 ? "Request too large" : "Parse error",
+        },
       },
-      { status: 400 }
+      { status: body.status }
     );
   }
 
-  const result = await handleMcpRequest(body);
+  const result = await handleMcpRequest(body.data);
   // 通知类消息（如 notifications/initialized）无需响应体
   if (result === null) {
     return new NextResponse(null, { status: 204 });

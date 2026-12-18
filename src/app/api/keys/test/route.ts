@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { buildProviderWithKey, createProviderModel } from "@/lib/ai/providers";
 import { getUserApiKey } from "@/lib/ai/user-providers";
 import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
+import { validateProviderBaseUrl } from "@/lib/security/url-safety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,13 +29,11 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const body = await readJsonBody(request, 8 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
   }
-  const parsed = testSchema.safeParse(body);
+  const parsed = testSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: "参数不合法" }, { status: 400 });
   }
@@ -44,6 +44,12 @@ export async function POST(request: Request) {
       { error: "尚未保存该供应商的 API Key" },
       { status: 400 }
     );
+  }
+  if (record.baseURL) {
+    const checkedUrl = await validateProviderBaseUrl(record.baseURL);
+    if (!checkedUrl.ok) {
+      return NextResponse.json({ error: checkedUrl.error }, { status: 400 });
+    }
   }
   const provider = buildProviderWithKey(
     parsed.data.provider,

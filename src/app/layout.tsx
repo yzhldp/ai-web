@@ -8,7 +8,7 @@ import { translate } from "@/lib/i18n";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = getServerLanguage();
+  const lang = await getServerLanguage();
   return {
     title: translate(lang, "创意雏形合成助手"),
     description: translate(
@@ -21,12 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
 /** 在首屏渲染前应用主题，避免明暗主题闪烁 */
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}if(t==='dark'){document.documentElement.classList.add('dark');}document.documentElement.style.colorScheme=t;}catch(e){}})();`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const lang = getServerLanguage();
+  const lang = await getServerLanguage();
 
   return (
     <html

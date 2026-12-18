@@ -28,53 +28,55 @@ async function countLikes(commentId: string) {
 /** POST /api/comments/[id]/like —— 点赞评论 */
 export async function POST(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const access = await assertCommentAccess(params.id, user.id);
+  const access = await assertCommentAccess(id, user.id);
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   await prisma.commentLike.upsert({
     where: {
-      commentId_userId: { commentId: params.id, userId: user.id },
+      commentId_userId: { commentId: id, userId: user.id },
     },
-    create: { commentId: params.id, userId: user.id },
+    create: { commentId: id, userId: user.id },
     update: {},
   });
 
   return NextResponse.json({
     liked: true,
-    likeCount: await countLikes(params.id),
+    likeCount: await countLikes(id),
   });
 }
 
 /** DELETE /api/comments/[id]/like —— 取消点赞 */
 export async function DELETE(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const access = await assertCommentAccess(params.id, user.id);
+  const access = await assertCommentAccess(id, user.id);
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   await prisma.commentLike.deleteMany({
-    where: { commentId: params.id, userId: user.id },
+    where: { commentId: id, userId: user.id },
   });
 
   return NextResponse.json({
     liked: false,
-    likeCount: await countLikes(params.id),
+    likeCount: await countLikes(id),
   });
 }

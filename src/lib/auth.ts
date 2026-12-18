@@ -51,7 +51,7 @@ export async function verifyToken(token: string) {
  * @returns 用户对象（不含密码），未登录返回 null
  */
 export async function getCurrentUser() {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get(AUTH_COOKIE)?.value;
   if (!token) return null;
 

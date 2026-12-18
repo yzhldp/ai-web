@@ -41,16 +41,17 @@ function formatTime(date: Date, locale: string) {
 export default async function UserProfilePage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  const { lang, t } = getServerI18n();
+  const { id } = await params;
+  const { lang, t } = await getServerI18n();
   const viewer = await getCurrentUser();
   if (!viewer) {
     redirect("/login");
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: params.id },
+    where: { id },
     select: {
       id: true,
       username: true,

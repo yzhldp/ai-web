@@ -9,15 +9,16 @@ import { canDeleteComment } from "@/lib/plan-access";
  */
 export async function DELETE(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
   const comment = await prisma.comment.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     select: {
       id: true,
       userId: true,

@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit";
 import { runAgent } from "@/lib/agent/planner";
 import type { AgentEvent } from "@/lib/agent/types";
 import { agentRequestSchema, formatZodError } from "@/lib/validation";
+import { readJsonBody } from "@/lib/security/request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,14 +55,12 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("请求体不是合法的 JSON", 400);
+  const body = await readJsonBody(request, 8 * 1024 * 1024);
+  if (!body.ok) {
+    return jsonError(body.error, body.status);
   }
 
-  const parsed = agentRequestSchema.safeParse(body);
+  const parsed = agentRequestSchema.safeParse(body.data);
   if (!parsed.success) {
     return jsonError(formatZodError(parsed.error), 400);
   }

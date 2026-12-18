@@ -62,3 +62,63 @@ export const planUpdateSchema = z.object({
   diagram: z.string().max(8000).nullable().optional(),
   visibility: z.enum(["public", "private"]).optional(),
 });
+
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/** 登录请求：限制类型与长度，避免超大密码造成 bcrypt CPU 消耗 */
+export const loginSchema = z.object({
+  username: z
+    .string({ invalid_type_error: "账号和密码不能为空" })
+    .trim()
+    .min(1, "账号和密码不能为空")
+    .max(20, "账号长度需在 1-20 位之间"),
+  password: z
+    .string({ invalid_type_error: "账号和密码不能为空" })
+    .min(1, "账号和密码不能为空")
+    .max(200, "密码长度过长"),
+});
+
+/** 注册请求：账号禁止空白与控制字符，密码保持原有 8-20 位且非纯数字规则 */
+export const registerSchema = z.object({
+  username: z
+    .string({ invalid_type_error: "账号和密码不能为空" })
+    .trim()
+    .min(1, "账号长度需在 1-20 位之间")
+    .max(20, "账号长度需在 1-20 位之间")
+    .refine((value) => !/\s/.test(value) && !CONTROL_CHARS.test(value), "账号不能包含空格或控制字符"),
+  password: z
+    .string({ invalid_type_error: "账号和密码不能为空" })
+    .min(8, "密码长度需在 8-20 位之间")
+    .max(20, "密码长度需在 8-20 位之间")
+    .refine((value) => !/^\d+$/.test(value), "密码不能为纯数字"),
+});
+
+/** 更新昵称请求 */
+export const nicknameSchema = z.object({
+  nickname: z
+    .string({ invalid_type_error: "昵称格式不正确" })
+    .max(20, "昵称长度不能超过 20 位")
+    .refine((value) => !CONTROL_CHARS.test(value), "昵称包含非法字符")
+    .default(""),
+});
+
+const chatTextPartSchema = z.object({
+  type: z.literal("text"),
+  text: z.string().max(8000, "单条消息不能超过 8000 字"),
+});
+
+const chatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.union([
+    z.string().max(8000, "单条消息不能超过 8000 字"),
+    z.array(chatTextPartSchema).max(10),
+  ]),
+});
+
+/** 兼容旧版 /api/chat 的请求校验 */
+export const chatRequestSchema = z.object({
+  messages: z.array(chatMessageSchema).min(1, "消息不能为空").max(30, "消息条数不能超过 30 条"),
+  action: z.enum(["assistant", "generate", "iterate"]).default("assistant"),
+  mode: z.enum(["tool", "business"]).default("tool"),
+  context: z.string().max(20000, "方案上下文过长，请精简后重试").default(""),
+});

@@ -48,14 +48,14 @@ export interface McpResponse {
 }
 
 const knowledgeArgs = z.object({
-  query: z.string().min(1, "query 不能为空"),
+  query: z.string().min(1, "query 不能为空").max(500, "query 不能超过 500 字"),
   topK: z.number().int().min(1).max(8).optional(),
 });
 
 const techArgs = z.object({
-  scenario: z.string().min(1, "scenario 不能为空"),
+  scenario: z.string().min(1, "scenario 不能为空").max(500, "scenario 不能超过 500 字"),
   teamSize: z.number().int().min(1).max(50).optional(),
-  priority: z.string().optional(),
+  priority: z.string().max(100, "priority 不能超过 100 字").optional(),
 });
 
 const scheduleArgs = z.object({
@@ -66,7 +66,7 @@ const scheduleArgs = z.object({
 
 const riskArgs = z.object({
   mode: z.enum(["tool", "business"]),
-  domain: z.string().optional(),
+  domain: z.string().max(100, "domain 不能超过 100 字").optional(),
 });
 
 /** MCP 工具定义（inputSchema 使用 JSON Schema，供客户端自动发现） */

@@ -47,6 +47,33 @@ describe("request metadata helpers", () => {
     expect(getClientIp(new Request("http://example.com"))).toBe("unknown");
   });
 
+  it("ignores malformed or oversized forwarded IP headers", () => {
+    expect(
+      getClientIp(
+        new Request("http://example.com", {
+          headers: { "x-forwarded-for": "not-an-ip<script>, 1.2.3.4" },
+        })
+      )
+    ).toBe("unknown");
+    expect(
+      getClientIp(
+        new Request("http://example.com", {
+          headers: { "x-forwarded-for": "a".repeat(200) },
+        })
+      )
+    ).toBe("unknown");
+  });
+
+  it("evicts oldest keys when the bucket map is full", () => {
+    const first = `evict:first:${Date.now()}`;
+    expect(rateLimit(first, 1, 60_000).ok).toBe(true);
+    for (let index = 0; index < 5000; index += 1) {
+      rateLimit(`evict:${index}:${Date.now()}`, 1, 60_000);
+    }
+    // 最早的键已被淘汰，可以重新获得配额
+    expect(rateLimit(first, 1, 60_000).ok).toBe(true);
+  });
+
   it("detects https from forwarded proto or URL", () => {
     expect(
       isHttpsRequest(

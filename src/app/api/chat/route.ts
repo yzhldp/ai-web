@@ -13,14 +13,14 @@ import { streamTextWithFailover } from "@/lib/ai/failover";
 import { rateLimit } from "@/lib/rate-limit";
 import { inspectInput, SAFETY_SYSTEM_SUFFIX, maskPII } from "@/lib/safety";
 import { writeAudit } from "@/lib/audit";
+import { readJsonBody } from "@/lib/security/request";
+import { chatRequestSchema, formatZodError } from "@/lib/validation";
 
 /** 允许流式输出最大时长（DeepSeek 推理可能较慢） */
 export const maxDuration = 120;
 
 /** 单次请求的输入上限，防止超长上下文放大成本 */
-const MAX_MESSAGES = 30;
 const MAX_MESSAGES_BYTES = 20000;
-const MAX_CONTEXT_CHARS = 20000;
 
 /** 单用户调用频次限制 */
 const LIMIT_PER_MINUTE = 10;
@@ -67,29 +67,20 @@ export async function POST(request: Request) {
     return tooManyRequests(perDay.retryAfter);
   }
 
-  const {
-    messages = [],
-    action = "assistant",
-    mode = "tool",
-    context = "",
-  } = await request.json();
+  const body = await readJsonBody(request, 256 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+  const parsed = chatRequestSchema.safeParse(body.data);
+  if (!parsed.success) {
+    return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+  }
+  const { messages, action, mode, context } = parsed.data;
 
   // 输入规模限制
-  if (!Array.isArray(messages) || messages.length > MAX_MESSAGES) {
-    return NextResponse.json(
-      { error: `消息条数不能超过 ${MAX_MESSAGES} 条` },
-      { status: 400 }
-    );
-  }
   if (JSON.stringify(messages).length > MAX_MESSAGES_BYTES) {
     return NextResponse.json(
       { error: "输入内容过长，请精简后重试" },
-      { status: 413 }
-    );
-  }
-  if (typeof context === "string" && context.length > MAX_CONTEXT_CHARS) {
-    return NextResponse.json(
-      { error: "方案上下文过长，请精简后重试" },
       { status: 413 }
     );
   }
@@ -145,12 +136,16 @@ export async function POST(request: Request) {
     );
   }
 
+  const coreMessages = convertToCoreMessages(
+    messages as Parameters<typeof convertToCoreMessages>[0]
+  );
+
   // 悬浮助手使用 useChat 的数据流协议，走主供应商
   if (action === "assistant") {
     const result = streamText({
       model: createProviderModel(primary),
       system,
-      messages: convertToCoreMessages(messages),
+      messages: coreMessages,
       onFinish: ({ usage }) => {
         void writeAudit({
           userId: user.id,
@@ -176,7 +171,7 @@ export async function POST(request: Request) {
       try {
         const result = await streamTextWithFailover({
           system,
-          messages: convertToCoreMessages(messages),
+          messages: coreMessages,
           temperature: 0.7,
           timeoutMs: 120000,
           signal: request.signal,

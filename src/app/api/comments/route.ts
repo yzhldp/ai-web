@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { inspectInput } from "@/lib/safety";
 import { canAccessPlan, canDeleteComment } from "@/lib/plan-access";
+import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
 
 const commentSchema = z.object({
   planId: z.string().min(1, "缺少 planId").max(64),
@@ -106,14 +108,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const limited = rateLimit(`comments:create:${user.id}`, 20, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "评论过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
   }
 
-  const parsed = commentSchema.safeParse(body);
+  const body = await readJsonBody(request, 16 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  const parsed = commentSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "评论参数不合法" },

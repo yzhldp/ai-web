@@ -4,8 +4,8 @@ import { PageBackdrop } from "@/components/tech-backdrop";
 import { getServerLanguage } from "@/lib/i18n-server";
 import { translate } from "@/lib/i18n";
 
-export function generateMetadata() {
-  const lang = getServerLanguage();
+export async function generateMetadata() {
+  const lang = await getServerLanguage();
   return {
     title: `${translate(lang, "资源库")} - ${translate(lang, "创意雏形合成助手")}`,
   };

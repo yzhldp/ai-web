@@ -8,12 +8,46 @@
 
 import mammoth from "mammoth";
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
+import { detectAvatarMime } from "@/lib/avatar";
 
 export type ResourceKind = "pdf" | "docx" | "text" | "image";
 
 export const MAX_RESOURCE_BYTES = 8 * 1024 * 1024;
+export const MAX_EXTRACTED_CHARS = 200_000;
 const MAX_CHUNKS = 80;
 const CHUNK_SIZE = 700;
+
+const PDF_MIME = "application/pdf";
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const TEXT_MIME = "text/plain; charset=utf-8";
+const SAFE_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+const DANGEROUS_MIMES = new Set([
+  "image/svg+xml",
+  "text/html",
+  "application/xhtml+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+]);
+const DANGEROUS_EXTENSIONS = new Set([
+  ".svg",
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".js",
+  ".mjs",
+  ".jsx",
+  ".ts",
+  ".tsx",
+]);
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
 const TEXT_EXTENSIONS = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
@@ -50,12 +84,93 @@ export function detectResourceKind(
   return null;
 }
 
+export type ResourceUploadCheck =
+  | { ok: true; kind: ResourceKind; mimeType: string }
+  | { ok: false; error: string };
+
+/**
+ * 校验上传文件内容并返回可安全落库 / 回放的规范 MIME。
+ * 防止通过伪造 MIME（如 text/html、image/svg+xml）制造存储型 XSS。
+ */
+export function validateResourceUpload(options: {
+  fileName: string;
+  declaredMime: string;
+  buffer: Buffer;
+}): ResourceUploadCheck {
+  const { fileName, buffer } = options;
+  const declaredMime = (options.declaredMime || "").toLowerCase().split(";")[0].trim();
+  const ext = extensionOf(fileName);
+
+  if (DANGEROUS_MIMES.has(declaredMime) || DANGEROUS_EXTENSIONS.has(ext)) {
+    return { ok: false, error: "不支持该文件类型，请上传 PDF、DOCX、文本、Markdown、CSV、JSON 或常见图片" };
+  }
+
+  const kind = detectResourceKind(fileName, declaredMime);
+  if (!kind) {
+    return {
+      ok: false,
+      error:
+        "暂不支持该格式，可上传 PDF、DOCX、TXT、Markdown、CSV、JSON 或图片（PNG/JPG/WEBP/GIF）",
+    };
+  }
+
+  if (kind === "pdf") {
+    if (buffer.subarray(0, 5).toString("latin1") !== "%PDF-") {
+      return { ok: false, error: "文件内容不是有效的 PDF" };
+    }
+    return { ok: true, kind, mimeType: PDF_MIME };
+  }
+
+  if (kind === "docx") {
+    if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+      return { ok: false, error: "文件内容不是有效的 DOCX 文档" };
+    }
+    return { ok: true, kind, mimeType: DOCX_MIME };
+  }
+
+  if (kind === "image") {
+    const detected = detectAvatarMime(new Uint8Array(buffer));
+    if (!detected) {
+      return { ok: false, error: "图片内容无法识别，请上传 PNG / JPG / WEBP / GIF 图片" };
+    }
+    return { ok: true, kind, mimeType: detected };
+  }
+
+  // 文本类：拒绝二进制内容，统一以纯文本回放
+  if (buffer.subarray(0, 4096).includes(0)) {
+    return { ok: false, error: "文件内容不是有效的文本文件" };
+  }
+  return { ok: true, kind, mimeType: TEXT_MIME };
+}
+
+/** 回放下载时再次规范化 MIME，兼容历史数据中的危险类型 */
+export function sanitizeResourceMime(mimeType: string): string {
+  const base = (mimeType || "").toLowerCase().split(";")[0].trim();
+  if (base === "application/pdf") return PDF_MIME;
+  if (base === DOCX_MIME) return DOCX_MIME;
+  if (SAFE_IMAGE_MIMES.has(base)) return base;
+  if (base === "text/plain") return TEXT_MIME;
+  return "application/octet-stream";
+}
+
 export function normalizeText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** 抽取可检索文本；kind 由 detectResourceKind 得出 */
+function clampExtracted(text: string, warning?: string) {
+  if (text.length <= MAX_EXTRACTED_CHARS) {
+    return warning ? { text, warning } : { text };
+  }
+  const truncatedWarning = "抽取文本过长，已截断为前 20 万字符";
+  return {
+    text: text.slice(0, MAX_EXTRACTED_CHARS),
+    warning: warning ? `${warning}；${truncatedWarning}` : truncatedWarning,
+  };
 }
 
 /** 抽取可检索文本；kind 由 detectResourceKind 得出 */
@@ -71,7 +186,7 @@ export async function extractResourceText(options: {
   if (kind === "pdf") {
     const parsed = await pdfParse(buffer);
     const text = normalizeText(parsed.text);
-    if (text.length >= 20) return { text };
+    if (text.length >= 20) return clampExtracted(text);
     return {
       text: normalizeText(`${title}\n${description}`),
       warning: "PDF 未抽取到足够文字（可能是扫描件），已使用标题与描述作为检索文本",
@@ -81,7 +196,7 @@ export async function extractResourceText(options: {
   if (kind === "docx") {
     const parsed = await mammoth.extractRawText({ buffer });
     const text = normalizeText(parsed.value);
-    if (text.length >= 10) return { text };
+    if (text.length >= 10) return clampExtracted(text);
     return {
       text: normalizeText(`${title}\n${description}`),
       warning: "文档未抽取到足够文字，已使用标题与描述作为检索文本",
@@ -97,9 +212,9 @@ export async function extractResourceText(options: {
   }
 
   const decoded = normalizeText(buffer.toString("utf8"));
-  return {
-    text: decoded.length ? decoded : normalizeText(`${title}\n${description}`),
-  };
+  return clampExtracted(
+    decoded.length ? decoded : normalizeText(`${title}\n${description}`)
+  );
 }
 
 export interface TextChunk {

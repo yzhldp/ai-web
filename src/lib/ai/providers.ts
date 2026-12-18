@@ -8,6 +8,11 @@
  */
 
 import { createOpenAI } from "@ai-sdk/openai";
+import {
+  allowPrivateProviderUrls,
+  createGuardedFetch,
+  validateBaseUrlSyntax,
+} from "@/lib/security/url-safety";
 
 export interface ModelProvider {
   id: string;
@@ -15,6 +20,8 @@ export interface ModelProvider {
   baseURL: string;
   apiKey: string;
   model: string;
+  /** 是否为管理员通过服务端环境变量配置的地址（允许本地 Ollama 等内网地址） */
+  allowPrivateNetwork?: boolean;
 }
 
 interface ProviderPreset {
@@ -194,6 +201,7 @@ function resolvePreset(preset: ProviderPreset): ModelProvider | null {
     baseURL: (preset.baseURLEnv && process.env[preset.baseURLEnv]) || preset.defaultBaseURL,
     apiKey,
     model,
+    allowPrivateNetwork: true,
   };
 }
 
@@ -238,7 +246,11 @@ export function buildProviderWithKey(
     process.env[preset.modelEnv] ||
     preset.defaultModel;
 
-  if (!baseURL || !/^https?:\/\//i.test(baseURL)) return null;
+  if (!baseURL) return null;
+  const checked = validateBaseUrlSyntax(baseURL, {
+    allowPrivate: allowPrivateProviderUrls(),
+  });
+  if (!checked.ok) return null;
   if (!model) return null;
   if (preset.requiredEnv && !process.env[preset.requiredEnv] && !overrides.baseURL?.trim()) {
     return null;
@@ -301,11 +313,14 @@ export function isFallbackEnabled() {
   return process.env.AI_DISABLE_FALLBACK !== "true";
 }
 
-/** 创建 AI SDK 模型实例 */
+/** 创建 AI SDK 模型实例（带 SSRF 防护的出站请求守卫） */
 export function createProviderModel(provider: ModelProvider) {
   const client = createOpenAI({
     apiKey: provider.apiKey,
     baseURL: provider.baseURL,
+    fetch: createGuardedFetch({
+      allowPrivate: provider.allowPrivateNetwork ?? allowPrivateProviderUrls(),
+    }),
   });
   return client(provider.model);
 }

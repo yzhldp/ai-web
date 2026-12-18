@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 import { runRagEvaluation } from "@/lib/rag/evaluation";
 
 export const runtime = "nodejs";
@@ -12,6 +13,15 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
+
+  // 评测需执行 48 条查询，限制频次避免 CPU 被占满
+  const limited = rateLimit(`knowledge:eval:${user.id}`, 6, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "评测过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
+  }
 
   const summary = runRagEvaluation(6);
   return NextResponse.json({

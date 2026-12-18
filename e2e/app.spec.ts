@@ -154,6 +154,25 @@ test("支持明暗主题与中英文切换", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("首页轮播图支持切换并跳转到对应页面", async ({ page }) => {
+  await login(page);
+  const carousel = page.getByRole("region", { name: "功能亮点轮播" });
+  await expect(carousel).toBeVisible();
+  await expect(
+    carousel.getByRole("button", { name: "切换到第 1 张" })
+  ).toHaveAttribute("aria-current", "true");
+
+  await carousel.getByRole("button", { name: "下一张" }).click();
+  await expect(
+    carousel.getByRole("button", { name: "切换到第 2 张" })
+  ).toHaveAttribute("aria-current", "true");
+
+  await carousel
+    .locator('a[href="/business"]')
+    .click({ position: { x: 80, y: 80 } });
+  await expect(page).toHaveURL(/\/business/, { timeout: 15_000 });
+});
+
 test("工具创新与创业创新页都内嵌 API Key 面板", async ({ page }) => {
   await login(page);
   for (const path of ["/tool", "/business"]) {

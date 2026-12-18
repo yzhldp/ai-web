@@ -66,3 +66,197 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ===== 科技感视觉：背景网格、极光、扫光与浮行动效 ===== */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
+  }
+}
+
+@layer utilities {
+  .tech-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--foreground) / 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--foreground) / 0.055) 1px, transparent 1px);
+    background-size: 52px 52px;
+  }
+
+  .tech-grid-fade {
+    -webkit-mask-image: radial-gradient(
+      ellipse 85% 75% at 50% 35%,
+      black 30%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(
+      ellipse 85% 75% at 50% 35%,
+      black 30%,
+      transparent 100%
+    );
+  }
+
+  .glass-panel {
+    background: hsl(var(--card) / 0.72);
+    backdrop-filter: blur(18px) saturate(1.25);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  }
+
+  .text-gradient-tech {
+    background-image: linear-gradient(
+      110deg,
+      #2563eb 0%,
+      #06b6d4 35%,
+      #7c3aed 70%,
+      #2563eb 100%
+    );
+    background-size: 220% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradient-x 8s ease infinite;
+  }
+
+  .dark .text-gradient-tech {
+    background-image: linear-gradient(
+      110deg,
+      #7dd3fc 0%,
+      #22d3ee 35%,
+      #c4b5fd 70%,
+      #7dd3fc 100%
+    );
+  }
+
+  .btn-shine {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.5) 50%,
+      transparent 65%
+    );
+    transform: translateX(-130%);
+    transition: transform 0.75s ease;
+    pointer-events: none;
+  }
+
+  .btn-shine:hover::after {
+    transform: translateX(130%);
+  }
+
+  .animate-aurora {
+    animation: aurora-drift 16s ease-in-out infinite alternate;
+  }
+
+  .animate-aurora-slow {
+    animation: aurora-drift 24s ease-in-out infinite alternate-reverse;
+  }
+
+  .animate-float {
+    animation: float-y 5s ease-in-out infinite;
+  }
+
+  .animate-float-slow {
+    animation: float-y 7.5s ease-in-out infinite;
+  }
+
+  .animate-marquee {
+    animation: marquee-scroll 34s linear infinite;
+  }
+
+  .animate-pulse-glow {
+    animation: pulse-glow 6s ease-in-out infinite;
+  }
+
+  .animate-carousel-progress {
+    animation: carousel-progress 5.5s linear forwards;
+  }
+}
+
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(-8%, -4%, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(6%, 5%, 0) scale(1.14);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-4%, 6%, 0) scale(1.04);
+    opacity: 0.78;
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes gradient-x {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes carousel-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora,
+  .animate-aurora-slow,
+  .animate-float,
+  .animate-float-slow,
+  .animate-marquee,
+  .animate-pulse-glow,
+  .animate-carousel-progress,
+  .text-gradient-tech {
+    animation: none !important;
+  }
+}

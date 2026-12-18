@@ -69,20 +69,35 @@ export function Navbar() {
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b bg-background/80 backdrop-blur-md print:hidden">
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 print:hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent"
+      />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         {/* Logo */}
-        <Link href="/home" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 text-white">
-            <Sparkles className="h-5 w-5" />
+        <Link href="/home" className="group flex shrink-0 items-center gap-2">
+          <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-cyan-500 text-white shadow-lg shadow-blue-500/30 ring-1 ring-white/30 transition-transform duration-300 group-hover:scale-105">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 opacity-60 blur-md transition-opacity group-hover:opacity-90"
+            />
+            <Sparkles className="h-5 w-5 transition-transform duration-300 group-hover:rotate-12" />
           </div>
-          <span className="hidden text-lg font-bold sm:inline">
+          <span
+            className={cn(
+              "whitespace-nowrap bg-gradient-to-r from-slate-900 via-blue-700 to-cyan-600 bg-clip-text font-black tracking-tight text-transparent dark:from-white dark:via-sky-200 dark:to-cyan-300",
+              lang === "en"
+                ? "hidden text-base xl:inline"
+                : "hidden text-lg sm:inline"
+            )}
+          >
             {t("创意雏形合成助手")}
           </span>
         </Link>
 
         {/* 导航项 */}
-        <nav aria-label={t("主导航")} className="hidden items-center gap-1 md:flex">
+        <nav aria-label={t("主导航")} className="hidden items-center gap-0.5 lg:flex">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             return (
@@ -90,10 +105,10 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "relative flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
                   active
                     ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                 )}
               >
                 <item.icon className="h-4 w-4" />
@@ -101,7 +116,7 @@ export function Navbar() {
                 {active && (
                   <motion.div
                     layoutId="nav-active"
-                    className="absolute inset-0 -z-10 rounded-md bg-primary/10"
+                    className="absolute inset-0 -z-10 rounded-lg bg-primary/10 shadow-[inset_0_0_14px_hsl(var(--primary)/0.18)]"
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                   />
                 )}
@@ -111,7 +126,7 @@ export function Navbar() {
         </nav>
 
         {/* 主题 / 语言 / 当前用户 / 退出按钮 */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <SettingsControls />
           {user && (
             <Link
@@ -144,7 +159,7 @@ export function Navbar() {
       </div>
 
       {/* 移动端底部导航 */}
-      <nav aria-label={t("移动端导航")} className="flex items-center justify-around border-t py-2 md:hidden">
+      <nav aria-label={t("移动端导航")} className="flex items-center justify-around border-t border-border/60 bg-background/80 py-2 backdrop-blur-xl lg:hidden">
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href;
           return (

@@ -13,6 +13,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getServerI18n } from "@/lib/i18n-server";
+import { PageBackdrop } from "@/components/tech-backdrop";
 
 /** 截取方案内容预览 */
 function preview(content: string, len = 90) {
@@ -79,9 +80,10 @@ export default async function UserProfilePage({
   const displayName = user.nickname || user.username;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      <PageBackdrop />
       <Navbar />
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-24">
+      <main className="relative mx-auto max-w-6xl px-4 pb-16 pt-32 lg:pt-24">
         <Link
           href={isOwner ? "/profile" : "/home"}
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"

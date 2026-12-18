@@ -520,7 +520,7 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 pt-24">
+    <div className="mx-auto max-w-6xl px-4 pb-16 pt-32 lg:pt-24">
       {/* 用户信息区 */}
       <div className="mb-8 flex flex-col items-center rounded-2xl border bg-card/70 p-8 backdrop-blur">
         <div className="relative">

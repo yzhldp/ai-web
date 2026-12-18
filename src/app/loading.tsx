@@ -10,7 +10,7 @@ export default function Loading() {
     <div className="min-h-screen bg-background" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">{t("页面加载中")}</span>
       <div className="h-16 border-b bg-card/60" />
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-24">
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-32 lg:pt-24">
         <div className="h-8 w-64 animate-pulse rounded-lg bg-muted" />
         <div className="mt-3 h-4 w-full max-w-md animate-pulse rounded bg-muted/70" />
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { ProfileView } from "@/components/profile-view";
+import { PageBackdrop } from "@/components/tech-backdrop";
 import { getCurrentUser } from "@/lib/auth";
 
 /**
@@ -13,9 +14,12 @@ export default async function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      <PageBackdrop />
       <Navbar />
-      <ProfileView initialUser={user} />
+      <div className="relative">
+        <ProfileView initialUser={user} />
+      </div>
     </div>
   );
 }

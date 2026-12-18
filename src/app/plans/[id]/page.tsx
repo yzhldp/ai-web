@@ -9,6 +9,7 @@ import { QualityReportView } from "@/components/quality-report";
 import { SourceList } from "@/components/source-list";
 import { ExportButtons } from "@/components/export-buttons";
 import { CommentSection } from "@/components/comment-section";
+import { PageBackdrop } from "@/components/tech-backdrop";
 import type { QualityReport, SourceRef } from "@/lib/agent/types";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -63,9 +64,10 @@ export default async function PlanDetailPage({
   const sources = parseJSON<SourceRef[]>(plan.sources) ?? [];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      <PageBackdrop />
       <Navbar />
-      <main className="mx-auto max-w-4xl px-4 pb-16 pt-24">
+      <main className="relative mx-auto max-w-4xl px-4 pb-16 pt-32 lg:pt-24">
         <Link
           href={isOwner ? "/profile" : `/users/${plan.user.id}`}
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"

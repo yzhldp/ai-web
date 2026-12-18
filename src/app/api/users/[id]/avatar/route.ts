@@ -11,15 +11,16 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const viewer = await getCurrentUser();
   if (!viewer) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
   const avatar = await prisma.userAvatar.findUnique({
-    where: { userId: params.id },
+    where: { userId: id },
     select: { mimeType: true, data: true },
   });
   if (!avatar) {

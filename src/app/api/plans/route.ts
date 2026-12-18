@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
 import { formatZodError, planCreateSchema } from "@/lib/validation";
 
 /**
@@ -50,14 +52,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const limited = rateLimit(`plans:create:${user.id}`, 60, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "保存过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
   }
 
-  const parsed = planCreateSchema.safeParse(body);
+  const body = await readJsonBody(request, 512 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  const parsed = planCreateSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }

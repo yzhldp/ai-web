@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getKnowledgeStats, searchKnowledge } from "@/lib/rag";
+import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
 import { knowledgeQuerySchema, formatZodError } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -19,14 +21,20 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const limited = rateLimit(`knowledge:search:${user.id}`, 60, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "检索过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
   }
 
-  const parsed = knowledgeQuerySchema.safeParse(body);
+  const body = await readJsonBody(request, 16 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  const parsed = knowledgeQuerySchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }

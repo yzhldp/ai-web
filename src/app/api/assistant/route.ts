@@ -7,6 +7,7 @@ import { generateTextWithFailover } from "@/lib/ai/failover";
 import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { writeAudit } from "@/lib/audit";
 import { OFFLINE_FALLBACK } from "@/lib/assistant-faq";
+import { readJsonBody } from "@/lib/security/request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,14 +44,12 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const body = await readJsonBody(request, 16 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
   }
 
-  const parsed = requestSchema.safeParse(body);
+  const parsed = requestSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "消息不合法" },

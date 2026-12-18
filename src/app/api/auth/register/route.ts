@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { signToken, AUTH_COOKIE } from "@/lib/auth";
 import { rateLimit, getClientIp, isHttpsRequest } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
+import { registerSchema } from "@/lib/validation";
 
 /** 同一 IP 每小时最多注册次数，防止批量注册 */
 const REGISTER_LIMIT_PER_HOUR = 5;
@@ -27,34 +29,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const { username, password } = await request.json();
-
-    // 基础字段校验
-    if (!username || !password) {
-      return NextResponse.json({ error: "账号和密码不能为空" }, { status: 400 });
+    const body = await readJsonBody(request, 8 * 1024);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.error }, { status: body.status });
     }
-
-    // 账号 1-20 位字符
-    if (username.length < 1 || username.length > 20) {
+    const parsed = registerSchema.safeParse(body.data);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "账号长度需在 1-20 位之间" },
+        { error: parsed.error.issues[0]?.message ?? "账号和密码不能为空" },
         { status: 400 }
       );
     }
-
-    // 密码 8-20 位字符，且不能为纯数字
-    if (password.length < 8 || password.length > 20) {
-      return NextResponse.json(
-        { error: "密码长度需在 8-20 位之间" },
-        { status: 400 }
-      );
-    }
-    if (/^\d+$/.test(password)) {
-      return NextResponse.json(
-        { error: "密码不能为纯数字" },
-        { status: 400 }
-      );
-    }
+    const { username, password } = parsed.data;
 
     // 校验账号全局唯一
     const existing = await prisma.user.findUnique({
@@ -70,12 +56,29 @@ export async function POST(request: Request) {
     // 密码加密
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = await prisma.user.create({
-      data: {
-        username,
-        password: hashedPassword,
-      },
-    });
+    let user;
+    try {
+      user = await prisma.user.create({
+        data: {
+          username,
+          password: hashedPassword,
+        },
+      });
+    } catch (error) {
+      // 并发注册时唯一约束冲突仍返回 409，而不是 500
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        (error as { code?: string }).code === "P2002"
+      ) {
+        return NextResponse.json(
+          { error: "该账号已被注册，请更换账号" },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     // 签发 JWT
     const token = await signToken({ uid: user.id, username: user.username });

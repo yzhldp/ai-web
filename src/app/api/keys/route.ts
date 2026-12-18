@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { getProviderCatalog, buildProviderWithKey } from "@/lib/ai/providers";
 import { getUserApiKey, getUserKeySummaries } from "@/lib/ai/user-providers";
 import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
+import { validateProviderBaseUrl } from "@/lib/security/url-safety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,13 +81,11 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const body = await readJsonBody(request, 16 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
   }
-  const parsed = saveSchema.safeParse(body);
+  const parsed = saveSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "参数不合法" },
@@ -99,6 +99,12 @@ export async function POST(request: Request) {
       { error: "自定义 OpenAI 兼容服务必须填写 Base URL 和模型名称" },
       { status: 400 }
     );
+  }
+  if (baseURL) {
+    const checkedUrl = await validateProviderBaseUrl(baseURL);
+    if (!checkedUrl.ok) {
+      return NextResponse.json({ error: checkedUrl.error }, { status: 400 });
+    }
   }
   if (apiKey && apiKey.length < 8) {
     return NextResponse.json({ error: "API Key 长度过短" }, { status: 400 });
@@ -156,13 +162,11 @@ export async function PATCH(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const body = await readJsonBody(request, 8 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
   }
-  const parsed = toggleSchema.safeParse(body);
+  const parsed = toggleSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "参数不合法" },

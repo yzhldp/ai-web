@@ -34,16 +34,17 @@ function parseJSON<T>(value: string | null): T | null {
 export default async function PlanDetailPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  const { lang, t } = getServerI18n();
+  const { id } = await params;
+  const { lang, t } = await getServerI18n();
   const viewer = await getCurrentUser();
   if (!viewer) {
     notFound();
   }
 
   const plan = await prisma.projectPlan.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       user: { select: { id: true, username: true, nickname: true, avatar: true } },
     },

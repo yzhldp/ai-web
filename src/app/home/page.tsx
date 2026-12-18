@@ -44,7 +44,7 @@ function parseJSON<T>(value: string | null): T | null {
  * 包含产品介绍与社区公开项目精选
  */
 export default async function HomePage() {
-  const { lang, t } = getServerI18n();
+  const { lang, t } = await getServerI18n();
   const numberLocale = lang === "en" ? "en-US" : "zh-CN";
   // 社区精选：最新公开方案，便于发现他人项目并进入评论区交流
   const [publicPlans, planCount, publicCount, commentCount, userCount] =

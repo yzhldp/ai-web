@@ -3,14 +3,17 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatZodError, planUpdateSchema } from "@/lib/validation";
 import { canAccessPlan } from "@/lib/plan-access";
+import { rateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/security/request";
 
 /**
  * GET /api/plans/[id] —— 获取方案详情（含评论列表）
  */
 export async function GET(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   // 方案可能包含用户输入的业务信息，未登录不可读取
   const user = await getCurrentUser();
   if (!user) {
@@ -18,7 +21,7 @@ export async function GET(
   }
 
   const plan = await prisma.projectPlan.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: {
       user: { select: { id: true, username: true, nickname: true, avatar: true } },
       comments: {
@@ -46,15 +49,16 @@ export async function GET(
  */
 export async function PATCH(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
   const plan = await prisma.projectPlan.findUnique({
-    where: { id: params.id },
+    where: { id: id },
   });
   if (!plan) {
     return NextResponse.json({ error: "方案不存在" }, { status: 404 });
@@ -64,14 +68,20 @@ export async function PATCH(
     return NextResponse.json({ error: "无权限操作" }, { status: 403 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法的 JSON" }, { status: 400 });
+  const limited = rateLimit(`plans:update:${user.id}`, 60, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "操作过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
   }
 
-  const parsed = planUpdateSchema.safeParse(body);
+  const body = await readJsonBody(request, 512 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  const parsed = planUpdateSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
@@ -84,7 +94,7 @@ export async function PATCH(
   }
 
   const updated = await prisma.projectPlan.update({
-    where: { id: params.id },
+    where: { id: id },
     data: {
       ...(content !== undefined ? { content } : {}),
       ...(analysis !== undefined ? { analysis } : {}),
@@ -109,15 +119,16 @@ export async function PATCH(
  */
 export async function DELETE(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
   const plan = await prisma.projectPlan.findUnique({
-    where: { id: params.id },
+    where: { id: id },
   });
   if (!plan) {
     return NextResponse.json({ error: "方案不存在" }, { status: 404 });
@@ -126,7 +137,15 @@ export async function DELETE(
     return NextResponse.json({ error: "无权限操作" }, { status: 403 });
   }
 
-  await prisma.projectPlan.delete({ where: { id: params.id } });
+  const limited = rateLimit(`plans:delete:${user.id}`, 30, 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "操作过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
+    );
+  }
+
+  await prisma.projectPlan.delete({ where: { id: id } });
 
   return NextResponse.json({ success: true });
 }

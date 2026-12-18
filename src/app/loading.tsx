@@ -4,8 +4,8 @@ import { getServerI18n } from "@/lib/i18n-server";
  * 全局加载骨架屏
  * 路由切换时先展示页面结构，减少白屏与布局跳动。
  */
-export default function Loading() {
-  const { t } = getServerI18n();
+export default async function Loading() {
+  const { t } = await getServerI18n();
   return (
     <div className="min-h-screen bg-background" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">{t("页面加载中")}</span>

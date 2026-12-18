@@ -28,53 +28,55 @@ async function countFavorites(commentId: string) {
 /** POST /api/comments/[id]/favorite —— 收藏评论 */
 export async function POST(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const access = await assertCommentAccess(params.id, user.id);
+  const access = await assertCommentAccess(id, user.id);
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   await prisma.commentFavorite.upsert({
     where: {
-      commentId_userId: { commentId: params.id, userId: user.id },
+      commentId_userId: { commentId: id, userId: user.id },
     },
-    create: { commentId: params.id, userId: user.id },
+    create: { commentId: id, userId: user.id },
     update: {},
   });
 
   return NextResponse.json({
     favorited: true,
-    favoriteCount: await countFavorites(params.id),
+    favoriteCount: await countFavorites(id),
   });
 }
 
 /** DELETE /api/comments/[id]/favorite —— 取消收藏 */
 export async function DELETE(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const access = await assertCommentAccess(params.id, user.id);
+  const access = await assertCommentAccess(id, user.id);
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   await prisma.commentFavorite.deleteMany({
-    where: { commentId: params.id, userId: user.id },
+    where: { commentId: id, userId: user.id },
   });
 
   return NextResponse.json({
     favorited: false,
-    favoriteCount: await countFavorites(params.id),
+    favoriteCount: await countFavorites(id),
   });
 }

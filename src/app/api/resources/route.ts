@@ -7,6 +7,7 @@ import {
   chunkResourceText,
   detectResourceKind,
   extractResourceText,
+  validateResourceUpload,
 } from "@/lib/resources/ingest";
 
 export const runtime = "nodejs";
@@ -19,8 +20,11 @@ export async function GET(request: Request) {
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get("q")?.trim() ?? "";
-  const kind = searchParams.get("kind")?.trim() ?? "";
+  const query = (searchParams.get("q")?.trim() ?? "").slice(0, 100);
+  const rawKind = searchParams.get("kind")?.trim() ?? "";
+  const kind = ["pdf", "docx", "text", "image"].includes(rawKind)
+    ? rawKind
+    : "";
 
   const rows = await prisma.resource.findMany({
     where: {
@@ -123,10 +127,19 @@ export async function POST(request: Request) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const extracted = await extractResourceText({
-      kind,
-      buffer,
+    const checked = validateResourceUpload({
       fileName: file.name,
+      declaredMime: file.type,
+      buffer,
+    });
+    if (!checked.ok) {
+      return NextResponse.json({ error: checked.error }, { status: 400 });
+    }
+    const safeFileName = file.name.replace(/[\\/]/g, "_").slice(0, 200);
+    const extracted = await extractResourceText({
+      kind: checked.kind,
+      buffer,
+      fileName: safeFileName,
       title,
       description,
     });
@@ -140,9 +153,9 @@ export async function POST(request: Request) {
         userId: user.id,
         title,
         description,
-        kind,
-        mimeType: file.type || "application/octet-stream",
-        fileName: file.name.slice(0, 200),
+        kind: checked.kind,
+        mimeType: checked.mimeType,
+        fileName: safeFileName,
         size: file.size,
         data: buffer,
         text: extracted.text,

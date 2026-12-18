@@ -2,10 +2,10 @@
 
 > 输入零散的痛点、需求与奇思妙想，AI Agent 帮你聚合成完整、可执行、可追溯的项目雏形规划。
 
-「创意雏形合成助手」是一款基于 **Next.js 14 App Router** 全栈开发的 AI Web 应用（传智杯 AI Web 参赛项目）。用户往往只有零散的痛点、需求与奇思妙想，却没有成型的项目；本产品通过 **多阶段 Agent 工作流 + RAG 检索增强 + 工具调用 + 多模态理解**，一键生成结构化、有依据、可质检的项目雏形规划。
+「创意雏形合成助手」是一款基于 **Next.js 15 App Router** 全栈开发的 AI Web 应用（传智杯 AI Web 参赛项目）。用户往往只有零散的痛点、需求与奇思妙想，却没有成型的项目；本产品通过 **多阶段 Agent 工作流 + RAG 检索增强 + 工具调用 + 多模态理解**，一键生成结构化、有依据、可质检的项目雏形规划。
 
 - 仓库地址：<https://github.com/yzhldp/ai-web>
-- 技术栈：Next.js 14 + TypeScript + Prisma + Vercel AI SDK + DeepSeek
+- 技术栈：Next.js 15 + TypeScript + Prisma + Vercel AI SDK + DeepSeek
 - 部署方式：Docker Compose 一键启动
 
 ---
@@ -88,7 +88,8 @@
 - 手机号 / 邮箱 / 身份证号脱敏；
 - 输出内部标记清理、AI 生成声明、超长截断；
 - 用户级分钟 / 日级限流；
-- `AiAuditLog` 记录每次调用的耗时、Token、检索数、工具数与安全标记，个人主页可查。
+- `AiAuditLog` 记录每次调用的耗时、Token、检索数、工具数与安全标记，个人主页可查；
+- 安全加固：CSP / HSTS / nosniff 等安全响应头、模型 Base URL 出站 SSRF 防护、资源上传魔数校验与安全 MIME 回放、请求体大小限制、输入字段校验与限流内存保护；健康检查仅暴露脱敏状态。
 
 ### 其他功能
 
@@ -112,7 +113,7 @@
 
 ```mermaid
 flowchart TD
-  U[浏览器 / 移动端] --> N[Next.js 14 App Router]
+  U[浏览器 / 移动端] --> N[Next.js 15 App Router]
   N --> A[Agent 编排器<br/>需求解析 → 检索 → 工具 → 生成 → 质检]
   A --> R[RAG 混合检索<br/>BM25 + 稀疏向量]
   R --> K[(内置 30 篇知识库)]
@@ -127,7 +128,7 @@ flowchart TD
 
 | 层级 | 技术选型 |
 | --- | --- |
-| 核心框架 | Next.js 14（App Router）+ TypeScript（strict） |
+| 核心框架 | Next.js 15（App Router）+ TypeScript（strict） |
 | 样式方案 | Tailwind CSS |
 | UI 组件 | shadcn/ui + lucide-react |
 | 动画交互 | Framer Motion |
@@ -433,7 +434,7 @@ curl -b cookie.txt -H 'Content-Type: application/json' \
 | --- | --- | --- |
 | 需求与完成度 | 痛点真实、闭环完整 | 工具 / 创业双模式、五阶段 Agent、生成 → 保存 → 迭代 → 评论闭环 |
 | AI 技术深度 | RAG / Agent / 工具 / 多模态是否真实落地 | 30 篇知识库、48 条评测集、6 类检索指标、引用回查、Function Calling、MCP、视觉输入、多供应商故障转移 |
-| 工程质量 | 可测试、可部署、可维护 | 127 个单测（20 个文件）、60% 覆盖率阈值、8 条 Playwright E2E、Prisma 迁移、CI 双 job、Docker |
+| 工程质量 | 可测试、可部署、可维护 | 141 个单测（21 个文件）、60% 覆盖率阈值、8 条 Playwright E2E、Prisma 迁移、CI 双 job、Docker |
 | 体验设计 | 响应式、状态完整、可访问 | sm / md / lg 断点、骨架屏、空态 / 错误态、键盘焦点与 aria-label |
 | 安全合规 | 输入输出治理、隐私、审计 | 注入检测、PII 脱敏、引用校验、限流、审计日志、AI 生成声明 |
 | 材料表达 | 文档、演示、答辩 | README 架构图、[评审速览](docs/11-评审速览.md)、评分点对照、演示脚本 |

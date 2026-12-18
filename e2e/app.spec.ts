@@ -173,6 +173,21 @@ test("首页轮播图支持切换并跳转到对应页面", async ({ page }) => 
   await expect(page).toHaveURL(/\/business/, { timeout: 15_000 });
 });
 
+test("首页灵感模板可一键套用并填入工作台", async ({ page }) => {
+  await login(page);
+  const templates = page.locator("#templates");
+  await expect(templates).toBeVisible();
+  await templates
+    .getByRole("link", { name: /AI 简历优化助手/ })
+    .click();
+  await expect(page).toHaveURL(/\/tool/, { timeout: 15_000 });
+  await expect(page.locator("#tool-pain")).toHaveValue(
+    /投递简历总是石沉大海/,
+    { timeout: 10_000 }
+  );
+  await expect(page.getByText("已载入灵感模板", { exact: false })).toBeVisible();
+});
+
 test("工具创新与创业创新页都内嵌 API Key 面板", async ({ page }) => {
   await login(page);
   for (const path of ["/tool", "/business"]) {
@@ -188,6 +203,13 @@ test("生成流程可流式渲染方案与模型调用链路", async ({ page }) 
 
   await expect(page.getByText(/模型调用链路/)).toBeVisible();
   await expect(page.getByText("401 Unauthorized", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("内容可信度", { exact: false }).first()
+  ).toBeVisible();
+  await page.getByRole("button", { name: "查看依据" }).click();
+  await expect(
+    page.getByText("引用校验", { exact: false }).first()
+  ).toBeVisible();
 });
 
 test("个人主页支持更换头像与昵称", async ({ page }) => {
@@ -261,6 +283,9 @@ test("生成的方案会保存并可在详情页查看", async ({ page }) => {
     .toBe(true);
 
   await page.goto(`/plans/${planId}`);
+  await expect(
+    page.getByText("内容可信度", { exact: false }).first()
+  ).toBeVisible();
   await expect(page.getByText("知识库检索依据")).toBeVisible();
   await expect(page.getByText("这是 E2E 验证内容", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("引用校验", { exact: false }).first()).toBeVisible();

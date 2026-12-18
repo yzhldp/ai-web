@@ -29,6 +29,8 @@ export async function GET(request: Request) {
       demand: true,
       idea: true,
       content: true,
+      sources: true,
+      quality: true,
       visibility: true,
       createdAt: true,
       updatedAt: true,

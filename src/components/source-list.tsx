@@ -68,7 +68,11 @@ export const SourceList = memo(function SourceList({
       {sources.map((source, index) => {
         const open = expanded === source.id;
         return (
-          <div key={source.id} className="rounded-lg border bg-background p-3">
+          <div
+            key={source.id}
+            id={`source-${index + 1}`}
+            className="scroll-mt-24 rounded-lg border bg-background p-3"
+          >
             <button
               type="button"
               onClick={() => setExpanded(open ? null : source.id)}

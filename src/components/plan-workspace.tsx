@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -45,6 +46,7 @@ import type {
   AgentEvent,
   AgentPublicResult,
   AgentUsage,
+  InitialPlanData,
   PlanAnalysis,
   QualityReport,
   SourceRef,
@@ -106,19 +108,45 @@ const MODE_CONFIG = {
 
 type TabKey = "plan" | "diagram" | "quality" | "sources" | "knowledge";
 
+function parseStoredJSON<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/** 历史方案载入时将时间线标记为已完成，避免误导为待生成 */
+function createLoadedStages(): StageView[] {
+  return createInitialStages().map((item) => ({
+    ...item,
+    status: "done" as const,
+  }));
+}
+
 /**
  * 方案工作台
  * 左侧输入 + 右侧 Agent 可观测输出（方案 / 架构图 / 质检 / 依据 / 知识库）
+ * 传入 initialPlan 时可载入个人主页的历史方案继续迭代。
  */
-export function PlanWorkspace({ mode }: { mode: PlanMode }) {
+export function PlanWorkspace({
+  mode,
+  initialPlan = null,
+}: {
+  mode: PlanMode;
+  initialPlan?: InitialPlanData | null;
+}) {
   const { t } = useLanguage();
   const config = MODE_CONFIG[mode];
   const Icon = config.icon;
 
   // 输入
-  const [painPoint, setPainPoint] = useState("");
-  const [demand, setDemand] = useState("");
-  const [idea, setIdea] = useState("");
+  const [painPoint, setPainPoint] = useState(
+    () => initialPlan?.painPoint ?? ""
+  );
+  const [demand, setDemand] = useState(() => initialPlan?.demand ?? "");
+  const [idea, setIdea] = useState(() => initialPlan?.idea ?? "");
   const [image, setImage] = useState<string | null>(null);
   const [deep, setDeep] = useState(true);
 
@@ -127,14 +155,22 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
   const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [fallbackEnabled, setFallbackEnabled] = useState(true);
 
-  // 输出
-  const [content, setContent] = useState("");
-  const [stages, setStages] = useState<StageView[]>(createInitialStages);
-  const [analysis, setAnalysis] = useState<PlanAnalysis | null>(null);
-  const [sources, setSources] = useState<SourceRef[]>([]);
+  // 输出（存在历史方案时直接回填方案与 AI 元数据）
+  const [content, setContent] = useState(() => initialPlan?.content ?? "");
+  const [stages, setStages] = useState<StageView[]>(() =>
+    initialPlan ? createLoadedStages() : createInitialStages()
+  );
+  const [analysis, setAnalysis] = useState<PlanAnalysis | null>(() =>
+    parseStoredJSON<PlanAnalysis | null>(initialPlan?.analysis ?? null, null)
+  );
+  const [sources, setSources] = useState<SourceRef[]>(() =>
+    parseStoredJSON<SourceRef[]>(initialPlan?.sources ?? null, [])
+  );
   const [tools, setTools] = useState<ToolTrace[]>([]);
-  const [quality, setQuality] = useState<QualityReport | null>(null);
-  const [diagram, setDiagram] = useState("");
+  const [quality, setQuality] = useState<QualityReport | null>(() =>
+    parseStoredJSON<QualityReport | null>(initialPlan?.quality ?? null, null)
+  );
+  const [diagram, setDiagram] = useState(() => initialPlan?.diagram ?? "");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [usage, setUsage] = useState<AgentUsage | null>(null);
   const [latencyMs, setLatencyMs] = useState(0);
@@ -148,30 +184,40 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
 
   const [tab, setTab] = useState<TabKey>("plan");
   const [generating, setGenerating] = useState(false);
-  const [planId, setPlanId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState<string | null>(
+    () => initialPlan?.id ?? null
+  );
   const [extraInput, setExtraInput] = useState("");
 
   // 流式渲染节流与中断控制
-  const fullContentRef = useRef("");
+  const fullContentRef = useRef(initialPlan?.content ?? "");
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const toolStartedAtRef = useRef<Record<string, number>>({});
-  const planIdRef = useRef<string | null>(null);
+  const planIdRef = useRef<string | null>(initialPlan?.id ?? null);
   const runKindRef = useRef<"generate" | "iterate">("generate");
+  // 记录最近一次落库的输入素材，用于判断迭代时是否修改了痛点/需求/想法
+  const savedInputRef = useRef({
+    painPoint: initialPlan?.painPoint ?? "",
+    demand: initialPlan?.demand ?? "",
+    idea: initialPlan?.idea ?? "",
+  });
+  const hasInitialPlan = Boolean(initialPlan);
 
   useEffect(() => {
     planIdRef.current = planId;
   }, [planId]);
 
-  // 读取首页灵感模板草稿并自动填入输入区
+  // 读取首页灵感模板草稿并自动填入输入区（载入历史方案时不覆盖）
   useEffect(() => {
+    if (hasInitialPlan) return;
     const draft = takePlanDraft(mode);
     if (!draft) return;
     setPainPoint(draft.painPoint);
     setDemand(draft.demand);
     setIdea(draft.idea);
     toast.success(t("已载入灵感模板：{title}", { title: draft.title }));
-  }, [mode, t]);
+  }, [mode, t, hasInitialPlan]);
 
   // 加载可用模型列表，并恢复上次选择
   useEffect(() => {
@@ -297,6 +343,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
         }
         planIdRef.current = payload.plan.id;
         setPlanId(payload.plan.id);
+        savedInputRef.current = { painPoint, demand, idea };
         toast.success(t("方案已生成并保存"));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("方案保存失败"));
@@ -317,6 +364,9 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          painPoint,
+          demand,
+          idea,
           content: data.content,
           analysis: data.analysis ? JSON.stringify(data.analysis) : null,
           sources: JSON.stringify(data.sources),
@@ -328,11 +378,12 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
         error?: string;
       } | null;
       if (!res.ok) throw new Error(payload?.error || t("方案更新失败"));
+      savedInputRef.current = { painPoint, demand, idea };
       toast.success(t("方案迭代完成，质检与架构图已同步更新"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("方案更新失败"));
     }
-  }, [t]);
+  }, [t, painPoint, demand, idea]);
 
   /** 处理一条 SSE 事件 */
   const handleEvent = useCallback(
@@ -544,8 +595,14 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
 
   /** 基于当前方案迭代，重新执行完整 Agent 工作流 */
   async function handleIterate() {
-    if (!extraInput.trim()) {
-      toast.error(t("请输入补充需求"));
+    const instruction = extraInput.trim();
+    const hasChangedInputs =
+      painPoint !== savedInputRef.current.painPoint ||
+      demand !== savedInputRef.current.demand ||
+      idea !== savedInputRef.current.idea;
+
+    if (!instruction && !hasChangedInputs) {
+      toast.error(t("请补充需求或修改痛点/需求/想法"));
       return;
     }
     if (!planIdRef.current) {
@@ -560,7 +617,7 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
 
     const completed = await runAgentStream({
       action: "iterate",
-      instruction: extraInput,
+      instruction,
       context: previous,
     });
     if (completed) {
@@ -598,6 +655,22 @@ export function PlanWorkspace({ mode }: { mode: PlanMode }) {
 
   return (
     <div>
+      {initialPlan ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs backdrop-blur sm:text-sm">
+          <span className="flex items-center gap-2 font-medium text-primary">
+            <Sparkles className="h-4 w-4 shrink-0" />
+            {t(
+              "已载入历史方案，可修改左侧痛点、需求、想法，或填写补充需求后点击发送进行迭代"
+            )}
+          </span>
+          <Link
+            href="/profile"
+            className="text-xs font-semibold text-primary hover:underline"
+          >
+            {t("返回个人主页")}
+          </Link>
+        </div>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* 左侧：输入区 */}
         <motion.div

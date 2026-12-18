@@ -742,6 +742,11 @@ export const EN_DICTIONARY: Record<string, string> = {
   "架构图生成": "Architecture diagram",
   "流式生成": "Streaming generation",
   // ===== 可信度与灵感模板 =====
+  "已载入历史方案，可修改左侧痛点、需求、想法，或填写补充需求后点击发送进行迭代":
+    "Saved plan loaded. Edit pain points, requirements, or ideas on the left, or add follow-up requirements, then click Send to iterate.",
+  "继续迭代此方案": "Continue iterating this plan",
+  "请补充需求或修改痛点/需求/想法":
+    "Add follow-up requirements or edit pain points, requirements, or ideas.",
   "暂无引用与质检数据，暂未生成可信度评估":
     "No citation or quality data yet; credibility has not been assessed",
   "该方案暂无引用与质检数据，暂未生成可信度评估。重新生成方案可获得完整评估。":

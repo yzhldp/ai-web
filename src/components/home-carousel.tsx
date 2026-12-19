@@ -28,12 +28,14 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language-provider";
+import { AssistantAvatar } from "@/components/assistant-avatar";
+import { ASSISTANT_OPEN_EVENT } from "@/components/floating-assistant";
 
 const AUTOPLAY_MS = 5500;
 
 type Translate = (text: string, vars?: Record<string, string | number>) => string;
 
-type SlideId = "tool" | "business" | "resources" | "profile";
+type SlideId = "tool" | "business" | "resources" | "profile" | "assistant";
 
 interface Slide {
   id: SlideId;
@@ -42,6 +44,7 @@ interface Slide {
   title: string;
   description: string;
   cta: string;
+  hint?: string;
   icon: typeof Wrench;
   metrics: string[];
   surface: string;
@@ -123,6 +126,25 @@ const SLIDES: Slide[] = [
     chip: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300",
     button:
       "from-amber-500 via-orange-500 to-rose-500 shadow-orange-500/35",
+  },
+  {
+    id: "assistant",
+    href: "/home#assistant",
+    eyebrow: "悬浮助手 · 点子",
+    title: "有点子，随时开口问",
+    description:
+      "我是悬浮在页面上的创意搭档点子：可拖动到任意位置，随时解答项目使用问题，也能一句话带你跳转页面。",
+    cta: "和点子聊聊",
+    hint: "点击唤起点子",
+    icon: Bot,
+    metrics: ["随时可问", "可拖动", "离线可用"],
+    surface:
+      "from-cyan-50 via-white to-blue-50 dark:from-slate-950 dark:via-cyan-950/60 dark:to-blue-950/50",
+    orbA: "bg-cyan-400/35 dark:bg-cyan-500/25",
+    orbB: "bg-blue-500/25 dark:bg-blue-600/25",
+    chip: "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-300",
+    button:
+      "from-cyan-600 via-sky-500 to-blue-600 shadow-cyan-500/35",
   },
 ];
 
@@ -564,6 +586,85 @@ function ProfileVisual({ t }: { t: Translate }) {
   );
 }
 
+/** 悬浮助手点子：卡通形象 + 对话引导 */
+function AssistantVisual({ t }: { t: Translate }) {
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      <div
+        aria-hidden="true"
+        className="absolute h-52 w-52 rounded-full bg-cyan-400/20 blur-2xl"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute h-40 w-40 animate-pulse rounded-full border border-cyan-400/30"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute h-56 w-56 animate-spin rounded-full border border-dashed border-sky-400/35"
+        style={{ animationDuration: "30s" }}
+      />
+
+      <motion.div
+        className="relative z-10 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-500 shadow-2xl shadow-cyan-500/35 ring-4 ring-white/70 dark:ring-white/10"
+        animate={{ y: [0, -6, 0] }}
+        transition={{
+          duration: 4.5,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
+      >
+        <AssistantAvatar className="h-20 w-20 drop-shadow-sm" />
+      </motion.div>
+
+      <motion.div
+        className="glass-panel absolute left-0 top-0 max-w-[190px] rounded-2xl rounded-bl-sm border border-white/70 px-3 py-2 text-[10px] leading-relaxed shadow-lg shadow-cyan-500/15 dark:border-white/10"
+        animate={{ y: [0, -4, 0] }}
+        transition={{
+          duration: 5,
+          repeat: Infinity,
+          ease: "easeInOut",
+          delay: 0.4,
+        }}
+      >
+        <p className="font-semibold">{t("你好，我是点子！")}</p>
+        <p className="text-muted-foreground">
+          {t("项目问答 / 页面跳转 / 离线可用")}
+        </p>
+      </motion.div>
+
+      <motion.div
+        className="glass-panel absolute bottom-1 right-0 flex items-center gap-2 rounded-xl border border-white/70 px-3 py-2 text-[10px] font-medium shadow-lg shadow-blue-500/15 dark:border-white/10"
+        animate={{ y: [0, 5, 0] }}
+        transition={{
+          duration: 4.8,
+          repeat: Infinity,
+          ease: "easeInOut",
+          delay: 0.8,
+        }}
+      >
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-cyan-500">
+          <MessageSquare className="h-3 w-3 text-white" />
+        </span>
+        {t("点我聊聊")}
+      </motion.div>
+
+      <motion.div
+        className="glass-panel absolute right-0 top-2 hidden items-center gap-1.5 rounded-full border border-white/70 px-2.5 py-1 text-[10px] font-medium shadow-md dark:border-white/10 sm:flex"
+        animate={{ y: [0, -5, 0] }}
+        transition={{
+          duration: 5.6,
+          repeat: Infinity,
+          ease: "easeInOut",
+          delay: 0.2,
+        }}
+      >
+        <Sparkles className="h-3 w-3 text-cyan-500" />
+        {t("拖动即可换位置")}
+      </motion.div>
+    </div>
+  );
+}
+
 function SlideVisual({ id, t }: { id: SlideId; t: Translate }) {
   switch (id) {
     case "tool":
@@ -574,12 +675,14 @@ function SlideVisual({ id, t }: { id: SlideId; t: Translate }) {
       return <ResourcesVisual t={t} />;
     case "profile":
       return <ProfileVisual t={t} />;
+    case "assistant":
+      return <AssistantVisual t={t} />;
   }
 }
 
 /**
  * 首页功能导航轮播图
- * - 四张功能卡片分别跳转 /tool、/business、/resources、/profile；
+ * - 五张卡片：工具创新 / 创业创新 / 资源库 / 个人主页分别跳转对应页面，悬浮助手卡片点击直接唤起点子；
  * - 自动轮播、悬停 / 聚焦暂停、左右切换、圆点指示、触摸滑动与键盘方向键；
  * - 遵循 prefers-reduced-motion，减少动态效果。
  */
@@ -675,6 +778,14 @@ export function HomeCarousel({ className }: { className?: string }) {
               <Link
                 href={slide.href}
                 tabIndex={active ? 0 : -1}
+                onClick={
+                  slide.id === "assistant"
+                    ? (event) => {
+                        event.preventDefault();
+                        window.dispatchEvent(new Event(ASSISTANT_OPEN_EVENT));
+                      }
+                    : undefined
+                }
                 className={cn(
                   "group/slide relative flex h-full flex-col overflow-hidden bg-gradient-to-br p-6 pb-20 sm:p-8 sm:pb-20 lg:flex-row lg:items-center lg:gap-10 lg:p-10 lg:pb-20",
                   slide.surface
@@ -740,7 +851,7 @@ export function HomeCarousel({ className }: { className?: string }) {
                       <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
-                      {t("点击进入")}
+                      {t(slide.hint ?? "点击进入")}
                       <ArrowRight className="h-3 w-3" />
                     </span>
                   </div>

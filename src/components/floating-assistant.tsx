@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -23,6 +24,9 @@ import {
 const BALL_SIZE = 64;
 const MARGIN = 16;
 const POSITION_KEY = "assistant-ball-position";
+const INTRO_KEY = "assistant-intro-seen";
+/** 轮播图等入口唤起助手时派发的窗口事件 */
+export const ASSISTANT_OPEN_EVENT = "assistant:open";
 
 const ROUTE_MAP: Record<string, string> = {
   tool: "/tool",
@@ -50,12 +54,22 @@ function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** 默认位置：页面右侧中部，首次打开即可明显看到悬浮球 */
+function defaultPosition(width: number, height: number): Position {
+  const horizontal = width < 768 ? MARGIN : MARGIN + 12;
+  return {
+    x: width - BALL_SIZE - horizontal,
+    y: clamp(Math.round(height * 0.38), MARGIN, height - BALL_SIZE - MARGIN),
+  };
+}
+
 function cleanContent(content: string) {
   return content.replace(/\[\[NAV:\w+\]\]/g, "").trim();
 }
 
 /**
- * 悬浮创意助手
+ * 悬浮助手「点子」
+ * - 首次打开位于页面右侧显眼位置，并展示引导气泡，避免被忽略；
  * - 可拖动悬浮球，位置记忆；
  * - 本地 FAQ + 页面跳转，不接 AI 也能用；
  * - 未命中本地意图时调用站内助手接口，失败自动降级。
@@ -70,6 +84,7 @@ export function FloatingAssistant() {
   const [position, setPosition] = useState<Position | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [aiOnline, setAiOnline] = useState<boolean | null>(null);
+  const [showGreeting, setShowGreeting] = useState(false);
 
   const positionRef = useRef<Position | null>(null);
   const dragStartRef = useRef<
@@ -79,6 +94,15 @@ export function FloatingAssistant() {
   const draggedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const dismissGreeting = useCallback(() => {
+    setShowGreeting(false);
+    try {
+      localStorage.setItem(INTRO_KEY, "1");
+    } catch {
+      // 忽略隐私模式等存储异常
+    }
+  }, []);
 
   // 初始化位置 + 监听窗口尺寸变化
   useEffect(() => {
@@ -103,10 +127,7 @@ export function FloatingAssistant() {
           }
         }
         if (!next) {
-          next = {
-            x: width - BALL_SIZE - MARGIN,
-            y: height - BALL_SIZE - MARGIN,
-          };
+          next = defaultPosition(width, height);
         }
         const clamped = {
           x: clamp(next.x, MARGIN, width - BALL_SIZE - MARGIN),
@@ -121,6 +142,55 @@ export function FloatingAssistant() {
     window.addEventListener("resize", updatePosition);
     return () => window.removeEventListener("resize", updatePosition);
   }, []);
+
+  // 首次进入展示引导气泡，直到用户交互或自动收起
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(INTRO_KEY) !== "1") {
+        setShowGreeting(true);
+      }
+    } catch {
+      setShowGreeting(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showGreeting) return;
+    const timer = window.setTimeout(() => setShowGreeting(false), 12000);
+    function handleScroll() {
+      if (window.scrollY > 120) setShowGreeting(false);
+    }
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [showGreeting]);
+
+  // 轮播图 / 链接入口唤起助手
+  useEffect(() => {
+    function handleOpen() {
+      setOpen(true);
+      dismissGreeting();
+    }
+    function handleHash() {
+      if (window.location.hash === "#assistant") {
+        handleOpen();
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`
+        );
+      }
+    }
+    window.addEventListener(ASSISTANT_OPEN_EVENT, handleOpen);
+    window.addEventListener("hashchange", handleHash);
+    handleHash();
+    return () => {
+      window.removeEventListener(ASSISTANT_OPEN_EVENT, handleOpen);
+      window.removeEventListener("hashchange", handleHash);
+    };
+  }, [dismissGreeting]);
 
   // 检测 AI 是否接入（仅用于状态提示，不影响离线问答）
   useEffect(() => {
@@ -257,6 +327,7 @@ export function FloatingAssistant() {
 
     if (draggedRef.current && positionRef.current) {
       localStorage.setItem(POSITION_KEY, JSON.stringify(positionRef.current));
+      dismissGreeting();
       // 让紧随其后的 click 事件被忽略，避免拖拽结束误触展开
       window.setTimeout(() => {
         draggedRef.current = false;
@@ -272,12 +343,14 @@ export function FloatingAssistant() {
 
   function handleBallClick() {
     if (draggedRef.current) return;
+    if (!open) dismissGreeting();
     setOpen((value) => !value);
   }
 
-  // 面板位置：优先出现在悬浮球上方，空间不足时出现在下方
+  // 面板位置：根据悬浮球周围空间自适应，优先放在空间更大的一侧，避免遮挡悬浮球
   const panelWidth = Math.min(360, Math.max(280, viewport.width - 24));
-  const panelHeight = Math.min(480, Math.max(280, viewport.height - 140));
+  const maxPanelHeight = Math.min(480, Math.max(240, viewport.height - 24));
+  let panelHeight = maxPanelHeight;
   let panelLeft = Math.max(12, viewport.width - panelWidth - 16);
   let panelTop = 16;
 
@@ -287,15 +360,37 @@ export function FloatingAssistant() {
       12,
       Math.max(12, viewport.width - panelWidth - 12)
     );
-    panelTop = position.y - panelHeight - 12;
-    if (panelTop < 12) {
-      panelTop = clamp(
+    const spaceAbove = position.y - 24;
+    const spaceBelow = viewport.height - position.y - BALL_SIZE - 24;
+    if (spaceBelow >= 280 && spaceBelow > spaceAbove) {
+      panelHeight = Math.min(maxPanelHeight, spaceBelow);
+      panelTop = Math.min(
         position.y + BALL_SIZE + 12,
-        12,
         Math.max(12, viewport.height - panelHeight - 12)
       );
+    } else {
+      panelHeight = Math.min(maxPanelHeight, Math.max(200, spaceAbove));
+      panelTop = Math.max(12, position.y - panelHeight - 12);
     }
   }
+
+  const bubbleLeft = position
+    ? Math.max(12, position.x - 236)
+    : Math.max(12, viewport.width - 236 - 16);
+  const bubbleTop = position
+    ? clamp(
+        position.y + BALL_SIZE / 2 - 42,
+        12,
+        Math.max(12, viewport.height - 96)
+      )
+    : 16;
+  const pillLeft = position
+    ? clamp(
+        position.x + BALL_SIZE / 2 - 54,
+        8,
+        Math.max(8, viewport.width - 116)
+      )
+    : 8;
 
   const statusText =
     aiOnline === false
@@ -311,11 +406,11 @@ export function FloatingAssistant() {
         type="button"
         aria-label={
           open
-            ? t("关闭创意助手（可拖动）")
-            : t("打开创意助手（可拖动）")
+            ? t("关闭点子（可拖动）")
+            : t("打开点子（可拖动）")
         }
         aria-expanded={open}
-        title={t("可拖动，点击聊天")}
+        title={t("点子：可拖动，点击聊天")}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -325,9 +420,23 @@ export function FloatingAssistant() {
         onClick={handleBallClick}
         style={position ? { left: position.x, top: position.y } : undefined}
         className={`fixed z-50 flex h-16 w-16 touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-500 shadow-xl shadow-blue-500/40 ring-4 ring-white/70 transition-transform hover:scale-105 active:scale-95 ${
-          position ? "cursor-grab active:cursor-grabbing" : "bottom-6 right-6"
+          position ? "cursor-grab active:cursor-grabbing" : "right-4 top-[38%] sm:right-7"
         }`}
       >
+        {/* 首次引导呼吸波纹 */}
+        {showGreeting && !open && (
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 animate-ping rounded-full border-2 border-cyan-300/70 [animation-duration:2.4s]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 animate-ping rounded-full border border-blue-300/60 [animation-delay:0.9s] [animation-duration:2.4s]"
+            />
+          </>
+        )}
+
         <AssistantAvatar className="h-12 w-12 drop-shadow-sm" />
 
         {/* 关闭角标 */}
@@ -345,6 +454,71 @@ export function FloatingAssistant() {
           title={aiOnline ? t("AI 已接入") : t("离线问答模式")}
         />
       </button>
+
+      {/* 首次进入引导气泡 */}
+      <AnimatePresence>
+        {showGreeting && !open && position && (
+          <motion.div
+            initial={{ opacity: 0, x: 12, scale: 0.92 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 8, scale: 0.94 }}
+            transition={{ duration: 0.22 }}
+            style={{ left: bubbleLeft, top: bubbleTop }}
+            className="fixed z-50 hidden w-[224px] sm:block"
+          >
+            <div className="relative rounded-2xl border border-white/70 bg-card/95 p-2.5 pr-7 shadow-xl shadow-blue-500/20 backdrop-blur-xl dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(true);
+                  dismissGreeting();
+                }}
+                className="flex w-full items-center gap-2 text-left"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-500 ring-2 ring-white/70">
+                  <AssistantAvatar className="h-6 w-6" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold leading-snug">
+                    {t("嗨，我是点子，有问题随时问我～")}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">
+                    {t("点我聊天，也可以拖到任意位置")}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t("收起点子引导")}
+                onClick={dismissGreeting}
+                className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-3 w-3" />
+              </button>
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 rotate-45 border-r border-t border-white/70 bg-card dark:border-white/10"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 移动端轻量引导标签，避免遮挡主操作区 */}
+      {showGreeting && !open && position && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            dismissGreeting();
+          }}
+          style={{ left: pillLeft, top: position.y + BALL_SIZE + 8 }}
+          className="fixed z-50 inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-foreground shadow-lg shadow-blue-500/20 backdrop-blur-xl dark:border-white/10 sm:hidden"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-cyan-500" />
+          {t("点子 · 点我聊天")}
+        </button>
+      )}
 
       {/* 对话面板 */}
       <AnimatePresence>
@@ -368,12 +542,12 @@ export function FloatingAssistant() {
                 <AssistantAvatar className="h-8 w-8" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{t("创意小蓝")}</p>
+                <p className="text-sm font-semibold">{t("点子")}</p>
                 <p className="truncate text-[11px] text-white/80">{statusText}</p>
               </div>
               <button
                 type="button"
-                aria-label={t("关闭创意助手")}
+                aria-label={t("关闭点子")}
                 onClick={() => setOpen(false)}
                 className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/25"
               >
@@ -391,7 +565,7 @@ export function FloatingAssistant() {
                   <div className="flex items-start gap-2">
                     <AssistantAvatar className="mt-0.5 h-7 w-7 shrink-0" />
                     <div className="rounded-xl rounded-tl-sm bg-muted px-3 py-2 text-xs leading-relaxed">
-                      {t("你好，我是创意小蓝。可以拖动我到任意位置，也可以问我项目使用问题或让我帮你跳转页面。")}
+                      {t("你好，我是点子。可以拖动我到任意位置，也可以问我项目使用问题或让我帮你跳转页面。")}
                     </div>
                   </div>
 
@@ -457,7 +631,7 @@ export function FloatingAssistant() {
                 placeholder={t("问项目问题，或说「跳转到工具创新」")}
                 className="flex-1 text-xs"
                 maxLength={500}
-                aria-label={t("向创意助手提问")}
+                aria-label={t("向点子提问")}
               />
               <Button
                 type="submit"

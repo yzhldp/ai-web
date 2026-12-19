@@ -173,6 +173,43 @@ test("首页轮播图支持切换并跳转到对应页面", async ({ page }) => 
   await expect(page).toHaveURL(/\/business/, { timeout: 15_000 });
 });
 
+test("首页轮播图可介绍并唤起点子悬浮助手", async ({ page }) => {
+  await login(page);
+
+  // 首次进入：悬浮球位于页面显眼位置并展示引导气泡
+  await expect(
+    page.getByText("嗨，我是点子，有问题随时问我～")
+  ).toBeVisible();
+  const ball = page.getByRole("button", { name: "打开点子（可拖动）" });
+  const box = await ball.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  if (box && viewport) {
+    expect(box.y).toBeLessThan(viewport.height * 0.6);
+  }
+
+  // 切换到第 5 张助手介绍卡片并点击唤起对话面板
+  const carousel = page.getByRole("region", { name: "功能亮点轮播" });
+  await carousel.getByRole("button", { name: "切换到第 5 张" }).click();
+  await expect(
+    carousel.getByRole("button", { name: "切换到第 5 张" })
+  ).toHaveAttribute("aria-current", "true");
+  await carousel
+    .locator('a[href="/home#assistant"]')
+    .click({ position: { x: 80, y: 80 } });
+
+  await expect(
+    page.getByPlaceholder("问项目问题，或说「跳转到工具创新」")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "关闭点子（可拖动）" })
+  ).toBeVisible();
+  await expect(
+    page.getByText("嗨，我是点子，有问题随时问我～")
+  ).toHaveCount(0);
+});
+
 test("首页灵感模板可一键套用并填入工作台", async ({ page }) => {
   await login(page);
   const templates = page.locator("#templates");

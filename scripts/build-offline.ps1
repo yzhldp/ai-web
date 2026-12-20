@@ -42,7 +42,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 $items = @("package.json", "pnpm-lock.yaml", ".npmrc", "next.config.mjs", "tsconfig.json",
-           "postcss.config.mjs", "tailwind.config.ts", "components.json", "public", "prisma", "src", ".env.example")
+           "postcss.config.mjs", "tailwind.config.cjs", "components.json", "public", "prisma", "src", ".env.example")
 foreach ($item in $items) {
   if (Test-Path $item) { Copy-Item $item (Join-Path $stage $item) -Recurse -Force }
 }
@@ -104,7 +104,7 @@ if (-not (Test-Path (Join-Path $stage "node_modules\.prisma\client\index.js"))) 
 Pop-Location
 Remove-Item $prismaBackup -Recurse -Force -ErrorAction SilentlyContinue
 
-foreach ($item in @(".next\cache", "src", "tsconfig.json", "tailwind.config.ts", "postcss.config.mjs",
+foreach ($item in @(".next\cache", "src", "tsconfig.json", "tailwind.config.cjs", "postcss.config.mjs",
                     ".npmrc", "pnpm-lock.yaml", "components.json", "next-env.d.ts")) {
   Remove-Item (Join-Path $stage $item) -Recurse -Force -ErrorAction SilentlyContinue
 }

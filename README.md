@@ -148,7 +148,7 @@ AI 技术细节见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md)。
 
 | 类别 | 主要依赖 | 版本 |
 | --- | --- | --- |
-| 运行时 | Node.js | >= 18.17 |
+| 运行时 | Node.js | >= 20（已验证 20 / 22 / 24 / 26） |
 | 包管理器 | pnpm | 10.x（随 `pnpm-lock.yaml` 锁定） |
 | 框架 | next / react / react-dom | 14.2.x / 18.3.x |
 | 语言 | typescript | 5.x |
@@ -168,7 +168,7 @@ AI 技术细节见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md)。
 
 ### 环境要求
 
-- Node.js >= 18.17（推荐 20，见 `.nvmrc`）
+- Node.js >= 20（已验证 20 / 22 / 24 / 26，推荐 20 LTS，见 `.nvmrc`）
 - pnpm >= 9（推荐 10.5.2，见 `packageManager`）
 
 ```bash

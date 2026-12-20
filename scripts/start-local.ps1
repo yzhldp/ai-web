@@ -18,9 +18,12 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 }
 $nodeVersion = (node -v).TrimStart("v")
 $major = [int]($nodeVersion -split "\.")[0]
-if ($major -lt 18) {
-  Write-Host "[错误] Node.js 版本过低（$nodeVersion），需要 18.17 以上，推荐 20 LTS" -ForegroundColor Red
+if ($major -lt 20) {
+  Write-Host "[错误] Node.js 版本过低（$nodeVersion），需要 Node.js 20 及以上，推荐 20 LTS" -ForegroundColor Red
   exit 1
+}
+if ($major -gt 26) {
+  Write-Host "      [提示] Node.js $nodeVersion 高于已验证的 26.x，如遇兼容问题请改用 Node.js 20 LTS" -ForegroundColor Yellow
 }
 Write-Host "[1/4] Node.js $nodeVersion 检查通过" -ForegroundColor Green
 

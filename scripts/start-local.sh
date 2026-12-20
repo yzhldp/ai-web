@@ -12,9 +12,12 @@ fi
 
 NODE_VERSION=$(node -v | sed 's/^v//')
 NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d. -f1)
-if [ "$NODE_MAJOR" -lt 18 ]; then
-  echo "[错误] Node.js 版本过低（$NODE_VERSION），需要 18.17 以上，推荐 20 LTS"
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "[错误] Node.js 版本过低（$NODE_VERSION），需要 Node.js 20 及以上，推荐 20 LTS"
   exit 1
+fi
+if [ "$NODE_MAJOR" -gt 26 ]; then
+  echo "      [提示] Node.js $NODE_VERSION 高于已验证的 26.x，如遇兼容问题请改用 Node.js 20 LTS"
 fi
 echo "[1/4] Node.js $NODE_VERSION 检查通过"
 

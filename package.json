@@ -4,7 +4,7 @@
   "private": true,
   "description": "创意雏形合成助手 - 传智杯 AI Web 参赛项目",
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=20.0.0"
   },
   "packageManager": "pnpm@10.5.2",
   "scripts": {

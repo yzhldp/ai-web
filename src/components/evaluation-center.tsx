@@ -22,6 +22,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  OfflineBenchmarkPanel,
+  type OfflineBenchmarkReport,
+} from "@/components/offline-benchmark-panel";
 import { useLanguage } from "@/components/language-provider";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +39,23 @@ interface RagCase {
   reciprocalRank: number;
   firstRelevantRank: number | null;
   refused: boolean | null;
+}
+
+interface RagAblationEntry {
+  mode: "hybrid" | "bm25" | "vector";
+  label: string;
+  recallAt6: number;
+  hitRateAt6: number;
+  mrr: number;
+  ndcgAt6: number;
+  precisionAt6: number;
+  avgLatencyMs: number;
+}
+
+interface RagAblationSummary {
+  caseCount: number;
+  strategies: RagAblationEntry[];
+  bestStrategy: string;
 }
 
 interface RagSummary {
@@ -51,6 +72,7 @@ interface RagSummary {
   avgLatencyMs: number;
   cases: RagCase[];
   generatedAt?: string;
+  ablation?: RagAblationSummary;
 }
 
 interface KnowledgeStats {
@@ -198,6 +220,10 @@ export function EvaluationCenter() {
   const [modelResults, setModelResults] = useState<ModelEvalResult[] | null>(null);
   const [modelError, setModelError] = useState("");
 
+  const [offline, setOffline] = useState<OfflineBenchmarkReport | null>(null);
+  const [offlineLoading, setOfflineLoading] = useState(true);
+  const [offlineError, setOfflineError] = useState("");
+
   const runRagEvaluation = useCallback(async () => {
     setRagLoading(true);
     setRagError("");
@@ -243,6 +269,25 @@ export function EvaluationCenter() {
     }
   }, []);
 
+  const loadOfflineBenchmark = useCallback(async () => {
+    setOfflineLoading(true);
+    setOfflineError("");
+    try {
+      const response = await fetch("/api/evaluation/offline");
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error || t("离线能力基准加载失败"));
+      }
+      setOffline(data as OfflineBenchmarkReport);
+    } catch (error) {
+      setOfflineError(
+        error instanceof Error ? error.message : t("离线能力基准加载失败")
+      );
+    } finally {
+      setOfflineLoading(false);
+    }
+  }, [t]);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -259,10 +304,11 @@ export function EvaluationCenter() {
     void runRagEvaluation();
     void loadAgentEvaluation();
     void loadModelStatus();
+    void loadOfflineBenchmark();
     return () => {
       cancelled = true;
     };
-  }, [runRagEvaluation, loadAgentEvaluation, loadModelStatus]);
+  }, [runRagEvaluation, loadAgentEvaluation, loadModelStatus, loadOfflineBenchmark]);
 
   async function runModelEvaluation() {
     setModelEvalLoading(true);
@@ -325,6 +371,14 @@ export function EvaluationCenter() {
         `- 拒答准确率：${(rag.refusalAccuracy * 100).toFixed(1)}%`,
         `- 平均单条耗时：${rag.avgLatencyMs}ms`
       );
+      if (rag.ablation?.strategies?.length) {
+        lines.push("", "### 检索通道消融对比");
+        for (const item of rag.ablation.strategies) {
+          lines.push(
+            `- ${item.label}${item.mode === rag.ablation.bestStrategy ? "（最佳）" : ""}：Recall@6 ${(item.recallAt6 * 100).toFixed(1)}% / MRR ${item.mrr} / nDCG@6 ${item.ndcgAt6} / 平均 ${item.avgLatencyMs}ms`
+          );
+        }
+      }
     }
     if (agentData) {
       const s = agentData.summary;
@@ -349,6 +403,16 @@ export function EvaluationCenter() {
           `- ${result.label}（${result.model}）：结构化 ${result.structured.ok ? "通过" : "失败"} / 工具 ${result.tool.ok ? "通过" : "失败"} / 引用 ${result.citation.ok ? "通过" : "失败"} / ${result.latencyMs}ms / ${result.tokens} tokens`
         );
       }
+    }
+    if (offline) {
+      lines.push(
+        "",
+        "## 离线能力基准（零外部调用）",
+        `- 安全策略：${offline.safety.caseCount} 条样例，注入召回率 ${(offline.safety.injectionRecall * 100).toFixed(1)}% / 精确率 ${(offline.safety.injectionPrecision * 100).toFixed(1)}% / F1 ${offline.safety.injectionF1} / 违法拦截率 ${(offline.safety.illegalBlockRate * 100).toFixed(1)}% / 正常请求通过率 ${(offline.safety.benignPassRate * 100).toFixed(1)}% / PII 脱敏率 ${(offline.safety.piiMaskRate * 100).toFixed(1)}%`,
+        `- 多模态解析：${offline.multimodal.caseCount} 条样例，结构化准确率 ${(offline.multimodal.structuredAccuracy * 100).toFixed(1)}% / 降级准确率 ${(offline.multimodal.fallbackAccuracy * 100).toFixed(1)}% / 字段完整率 ${(offline.multimodal.fieldCompleteness * 100).toFixed(1)}% / Mermaid 有效率 ${(offline.multimodal.mermaidValidRate * 100).toFixed(1)}%`,
+        `- Agent 决策：${offline.strategy.caseCount} 个场景 / ${offline.strategy.assertionCount} 项断言，断言准确率 ${(offline.strategy.assertionAccuracy * 100).toFixed(1)}% / 决策一致率 ${(offline.strategy.decisionConsistency * 100).toFixed(1)}% / 自适应检索准确率 ${(offline.strategy.adaptiveRetrievalAccuracy * 100).toFixed(1)}%`,
+        `- 说明：${offline.note}`
+      );
     }
     const blob = new Blob([lines.join("\n")], {
       type: "text/markdown;charset=utf-8",
@@ -383,7 +447,7 @@ export function EvaluationCenter() {
                 {t("评测中心")}
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
-                {t("用可复现的指标验证效果：RAG 混合检索评测、Agent 初稿 vs Critic 自修订 A/B 对比、模型结构化与工具调用能力评测。")}
+                {t("用可复现的指标验证效果：RAG 混合检索与消融评测、Agent 初稿 vs Critic 自修订 A/B 对比、模型结构化与工具调用能力评测、安全与多模态离线基准。")}
               </p>
             </div>
           </div>
@@ -395,7 +459,7 @@ export function EvaluationCenter() {
       </div>
 
       <Tabs defaultValue="rag">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
           <TabsTrigger value="rag">
             <Database className="mr-1.5 h-4 w-4" />
             {t("RAG 检索评测")}
@@ -407,6 +471,10 @@ export function EvaluationCenter() {
           <TabsTrigger value="models">
             <Cpu className="mr-1.5 h-4 w-4" />
             {t("模型能力评测")}
+          </TabsTrigger>
+          <TabsTrigger value="offline">
+            <ShieldCheck className="mr-1.5 h-4 w-4" />
+            {t("离线能力基准")}
           </TabsTrigger>
         </TabsList>
 
@@ -479,6 +547,73 @@ export function EvaluationCenter() {
                   </div>
                 ))}
               </div>
+
+              {rag.ablation?.strategies?.length ? (
+                <div className="rounded-2xl border bg-card/75 p-4">
+                  <p className="text-sm font-semibold">
+                    {t("检索消融对比（同一标注集）")}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("仅替换检索通道：混合检索 / 仅 BM25 / 仅稀疏向量；不调用大模型，可随时复现。")}
+                  </p>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-xs">
+                      <thead className="text-muted-foreground">
+                        <tr className="border-b">
+                          <th className="px-2 py-2 font-medium">{t("检索策略")}</th>
+                          <th className="px-2 py-2 font-medium">Recall@6</th>
+                          <th className="px-2 py-2 font-medium">MRR</th>
+                          <th className="px-2 py-2 font-medium">nDCG@6</th>
+                          <th className="px-2 py-2 font-medium">{t("平均耗时")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rag.ablation.strategies.map((strategy) => {
+                          const modeLabel =
+                            strategy.mode === "hybrid"
+                              ? t("混合检索")
+                              : strategy.mode === "bm25"
+                                ? t("仅 BM25")
+                                : t("仅稀疏向量");
+                          const isBest = strategy.mode === rag.ablation?.bestStrategy;
+                          return (
+                            <tr
+                              key={strategy.mode}
+                              className={cn(
+                                "border-b border-border/50",
+                                isBest && "bg-primary/5"
+                              )}
+                            >
+                              <td className="px-2 py-2 font-medium">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {modeLabel}
+                                  {isBest && (
+                                    <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                      {t("最佳")}
+                                    </span>
+                                  )}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2 tabular-nums">
+                                {(strategy.recallAt6 * 100).toFixed(1)}%
+                              </td>
+                              <td className="px-2 py-2 tabular-nums">
+                                {strategy.mrr.toFixed(3)}
+                              </td>
+                              <td className="px-2 py-2 tabular-nums">
+                                {strategy.ndcgAt6.toFixed(3)}
+                              </td>
+                              <td className="px-2 py-2 tabular-nums">
+                                {strategy.avgLatencyMs}ms
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="rounded-2xl border bg-card/75 p-4">
                 <p className="mb-3 text-sm font-semibold">
@@ -986,6 +1121,16 @@ export function EvaluationCenter() {
               {t("所有指标可一键导出为 Markdown 报告")}
             </span>
           </div>
+        </TabsContent>
+
+        {/* 离线能力基准 */}
+        <TabsContent value="offline" className="mt-4 space-y-4">
+          <OfflineBenchmarkPanel
+            report={offline}
+            loading={offlineLoading}
+            error={offlineError}
+            onRefresh={() => void loadOfflineBenchmark()}
+          />
         </TabsContent>
       </Tabs>
     </div>

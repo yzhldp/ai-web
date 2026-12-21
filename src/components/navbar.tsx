@@ -106,8 +106,9 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                  "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                   active
                     ? "text-primary"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -168,13 +169,16 @@ export function Navbar() {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center gap-0.5 text-xs",
+                "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 text-[10px] leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                 active ? "text-primary" : "text-muted-foreground"
               )}
             >
               <item.icon className="h-5 w-5" />
-              {lang === "en" ? item.shortEn : item.label}
+              <span className="max-w-full truncate">
+                {lang === "en" ? item.shortEn : item.label}
+              </span>
             </Link>
           );
         })}

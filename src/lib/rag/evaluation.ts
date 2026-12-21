@@ -11,7 +11,7 @@
  * - no-answer：领域外问题，系统应拒绝给出知识库依据。
  */
 
-import { searchKnowledge } from "./index";
+import { searchKnowledge, type RetrievalMode } from "./index";
 
 export type EvalCategory = "single" | "multi" | "paraphrase" | "no-answer";
 
@@ -359,5 +359,81 @@ export function runRagEvaluation(topK = 6): RagEvalSummary {
     refusalCoverageThreshold: REFUSAL_COVERAGE_THRESHOLD,
     avgLatencyMs: Math.round((Date.now() - started) / Math.max(cases.length, 1)),
     cases,
+  };
+}
+
+export interface RagAblationEntry {
+  mode: RetrievalMode;
+  label: string;
+  recallAt6: number;
+  hitRateAt6: number;
+  mrr: number;
+  ndcgAt6: number;
+  precisionAt6: number;
+  avgLatencyMs: number;
+}
+
+export interface RagAblationSummary {
+  caseCount: number;
+  strategies: RagAblationEntry[];
+  bestStrategy: RetrievalMode;
+}
+
+const ABLATION_LABELS: Record<RetrievalMode, string> = {
+  hybrid: "混合检索（0.6 向量 + 0.4 BM25）",
+  bm25: "仅 BM25 关键词检索",
+  vector: "仅稀疏向量检索",
+};
+
+/**
+ * 检索通道消融对比：在同一组可回答标注查询上，仅替换检索通道，
+ * 对比混合检索与单通道的 Recall@6、MRR、nDCG@6 与平均耗时。
+ * 不调用任何外部模型，可在评测中心重复运行。
+ */
+export function runRagAblation(): RagAblationSummary {
+  const answerable = RAG_EVAL_CASES.filter((item) => item.expectedDocIds.length > 0);
+  const modes: RetrievalMode[] = ["hybrid", "bm25", "vector"];
+
+  const strategies = modes.map((mode) => {
+    const started = Date.now();
+    const rows = answerable.map((item) => {
+      const raw = searchKnowledge(item.query, { topK: 10, mode });
+      const docs = collectDocs(raw);
+      const firstRelevant = docs.find((doc) =>
+        item.expectedDocIds.includes(doc.docId)
+      );
+      return {
+        recallAt6: recallAt(docs, item.expectedDocIds, 6),
+        hitAt6: firstRelevant && firstRelevant.rank <= 6 ? 1 : 0,
+        reciprocalRank: firstRelevant ? 1 / firstRelevant.rank : 0,
+        precisionAt6: precisionAt(docs, item.expectedDocIds, 6),
+        ndcgAt6: ndcgAt(docs, item.expectedDocIds, 6),
+      };
+    });
+
+    return {
+      mode,
+      label: ABLATION_LABELS[mode],
+      recallAt6: average(rows.map((row) => row.recallAt6)),
+      hitRateAt6: average(rows.map((row) => row.hitAt6)),
+      mrr: average(rows.map((row) => row.reciprocalRank)),
+      ndcgAt6: average(rows.map((row) => row.ndcgAt6)),
+      precisionAt6: average(rows.map((row) => row.precisionAt6)),
+      avgLatencyMs: Math.round((Date.now() - started) / Math.max(rows.length, 1)),
+    };
+  });
+
+  const best = strategies.reduce((current, item) => {
+    if (item.recallAt6 > current.recallAt6) return item;
+    if (item.recallAt6 === current.recallAt6 && item.mrr > current.mrr) {
+      return item;
+    }
+    return current;
+  }, strategies[0]);
+
+  return {
+    caseCount: answerable.length,
+    strategies,
+    bestStrategy: best.mode,
   };
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { runRagEvaluation } from "@/lib/rag/evaluation";
+import { runRagAblation, runRagEvaluation } from "@/lib/rag/evaluation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,8 +24,10 @@ export async function POST() {
   }
 
   const summary = runRagEvaluation(6);
+  const ablation = runRagAblation();
   return NextResponse.json({
     ...summary,
+    ablation,
     generatedAt: new Date().toISOString(),
     note: "内置 48 条标注查询（单文档/多文档/同义改写/无答案），指标用于开发期对比检索策略，不代表线上真实分布。",
   });

@@ -23,6 +23,8 @@ export interface KnowledgeChunk {
   length: number;
 }
 
+export type RetrievalMode = "hybrid" | "bm25" | "vector";
+
 export interface RetrievedChunk {
   id: string;
   docId: string;
@@ -281,9 +283,14 @@ const BM25_B = 0.75;
  */
 export function searchKnowledge(
   query: string,
-  options: { topK?: number; category?: string } = {}
+  options: {
+    topK?: number;
+    category?: string;
+    /** 检索通道：默认混合检索；bm25 / vector 仅用于消融评测与对比 */
+    mode?: RetrievalMode;
+  } = {}
 ): RetrievedChunk[] {
-  const { topK = 6, category } = options;
+  const { topK = 6, category, mode = "hybrid" } = options;
   const index = getIndex();
   const queryTokens = expandQueryTokens(query);
   if (!queryTokens.length) return [];
@@ -332,26 +339,39 @@ export function searchKnowledge(
 
       return { chunk, bm25, cosine, matched, coverage };
     })
-    .filter((item) => item.bm25 > 0 || item.cosine > 0.01);
+    .filter((item) => {
+      if (mode === "bm25") return item.bm25 > 0;
+      if (mode === "vector") return item.cosine > 0.01;
+      return item.bm25 > 0 || item.cosine > 0.01;
+    });
 
   if (!scored.length) return [];
 
   const maxBm25 = Math.max(...scored.map((item) => item.bm25), 0.0001);
 
   return scored
-    .map((item) => ({
-      id: item.chunk.id,
-      docId: item.chunk.docId,
-      docTitle: item.chunk.docTitle,
-      category: item.chunk.category,
-      heading: item.chunk.heading,
-      content: item.chunk.content,
-      score: Number((0.6 * item.cosine + 0.4 * (item.bm25 / maxBm25)).toFixed(4)),
-      cosine: Number(item.cosine.toFixed(4)),
-      bm25: Number(item.bm25.toFixed(4)),
-      coverage: Number(item.coverage.toFixed(3)),
-      matched: item.matched,
-    }))
+    .map((item) => {
+      const bm25Norm = item.bm25 / maxBm25;
+      const score =
+        mode === "bm25"
+          ? bm25Norm
+          : mode === "vector"
+            ? item.cosine
+            : 0.6 * item.cosine + 0.4 * bm25Norm;
+      return {
+        id: item.chunk.id,
+        docId: item.chunk.docId,
+        docTitle: item.chunk.docTitle,
+        category: item.chunk.category,
+        heading: item.chunk.heading,
+        content: item.chunk.content,
+        score: Number(score.toFixed(4)),
+        cosine: Number(item.cosine.toFixed(4)),
+        bm25: Number(item.bm25.toFixed(4)),
+        coverage: Number(item.coverage.toFixed(3)),
+        matched: item.matched,
+      };
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
 }

@@ -39,6 +39,17 @@ const QUALITY = {
   mermaid: "flowchart TD\n  A[报名] --> B[统计]",
 };
 
+const IMAGE_INSIGHT = {
+  summary: "活动报名小程序首页，包含活动列表与立即报名按钮",
+  imageType: "ui",
+  ocrText: ["社团活动", "立即报名", "剩余名额"],
+  components: ["顶部搜索栏", "活动卡片", "报名按钮"],
+  flows: ["进入首页", "选择活动", "点击报名", "填写信息"],
+  designHints: ["突出剩余名额", "报名按钮固定在底部"],
+  mermaid: "flowchart TD\n  IMG[参考图] --> S1[进入首页]\n  S1 --> S2[选择活动]",
+  structured: true,
+};
+
 const DONE_DATA = {
   content: PLAN_CONTENT,
   analysis: ANALYSIS,
@@ -46,7 +57,8 @@ const DONE_DATA = {
   tools: [],
   quality: QUALITY,
   diagram: QUALITY.mermaid,
-  imageInsight: null,
+  imageInsight: "图片类型：界面截图\n内容概述：活动报名小程序首页",
+  imageAnalysis: IMAGE_INSIGHT,
   deep: true,
   usage: { promptTokens: 100, completionTokens: 80, totalTokens: 180 },
   latencyMs: 1234,
@@ -86,6 +98,7 @@ async function mockAgentStream(page: Page) {
       durationMs: 120,
     },
     { type: "analysis", analysis: ANALYSIS },
+    { type: "image", insight: IMAGE_INSIGHT },
     { type: "sources", sources: [SOURCE] },
     { type: "token", delta: PLAN_CONTENT },
     { type: "provider", provider: "qwen", label: "通义千问", model: "qwen-plus", fallbacks: 1 },
@@ -142,10 +155,19 @@ test("测试账号可以登录并进入首页", async ({ page, request }) => {
   expect(businessPlans.filter((plan) => plan.visibility === "public")).toHaveLength(1);
   expect(businessPlans.filter((plan) => plan.visibility === "private")).toHaveLength(1);
 
-  // 评测中心可正常访问
+  // 评测中心可正常访问，离线能力基准可展示
   await page.goto("/evaluation");
   await expect(page.getByRole("heading", { name: "评测中心" })).toBeVisible();
   await expect(page.getByText("RAG 检索评测").first()).toBeVisible();
+  await expect(page.getByText("检索消融对比", { exact: false }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("tab", { name: "离线能力基准" }).click();
+  await expect(page.getByText("安全策略评测")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("多模态解析评测")).toBeVisible();
+  await expect(page.getByText("Agent 决策评测")).toBeVisible();
 
   // 课程与导师空间：教师建课、导出过程评估报告、学生通过邀请码加入
   await page.goto("/courses");
@@ -202,6 +224,13 @@ test("测试账号可以登录并进入首页", async ({ page, request }) => {
   await expect(
     page.getByText("成员 1 人", { exact: false }).first()
   ).toBeVisible({ timeout: 15_000 });
+
+  // AI 不可用时导师简报降级为本地规则版
+  await page.getByRole("button", { name: "生成 AI 导师简报" }).click();
+  await expect(
+    page.getByText("本地规则简报", { exact: false }).first()
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("建议行动").first()).toBeVisible();
 });
 
 test("支持明暗主题与中英文切换", async ({ page }) => {
@@ -329,6 +358,16 @@ test("生成流程可流式渲染方案与模型调用链路", async ({ page }) 
   await page.getByRole("button", { name: "查看依据" }).click();
   await expect(
     page.getByText("引用校验", { exact: false }).first()
+  ).toBeVisible();
+
+  // 多模态理解卡片与语音输入入口
+  await expect(
+    page.getByText("多模态理解结果", { exact: false }).first()
+  ).toBeVisible();
+  await expect(page.getByText("图中文字（OCR）").first()).toBeVisible();
+  await expect(page.getByText("立即报名").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "语音输入：痛点描述" })
   ).toBeVisible();
 });
 

@@ -9,6 +9,7 @@ import {
   handleMcpRequest,
   listMcpTools,
 } from "@/lib/mcp/server";
+import { parseExternalMcpServers } from "@/lib/mcp/client";
 
 /**
  * GET /api/mcp —— MCP 服务描述与工具清单
@@ -29,6 +30,10 @@ export function GET(request: Request) {
       transport: "http-json-rpc",
       endpoint: "/api/mcp",
       tools: listMcpTools(),
+      externalServers: parseExternalMcpServers().map((server) => ({
+        name: server.name,
+        url: server.url,
+      })),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

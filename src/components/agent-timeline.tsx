@@ -12,8 +12,15 @@ import {
   Loader2,
   X,
   Minus,
+  Sparkles,
 } from "lucide-react";
-import type { AgentStage } from "@/lib/agent/types";
+import type { AgentDecision, AgentStage } from "@/lib/agent/types";
+
+const COMPLEXITY_LABEL_KEY: Record<AgentDecision["complexity"], string> = {
+  low: "低",
+  medium: "中",
+  high: "高",
+};
 
 export type StageStatus = "pending" | "running" | "done" | "error" | "skip";
 
@@ -41,12 +48,58 @@ function formatDuration(ms?: number) {
 
 /**
  * Agent 工作流时间线
- * 展示五个阶段的实时状态与耗时，让生成过程可观测、可解释。
+ * 展示自主决策结果与五个阶段的实时状态、耗时，让生成过程可观测、可解释。
  */
-export const AgentTimeline = memo(function AgentTimeline({ stages }: { stages: StageView[] }) {
+export const AgentTimeline = memo(function AgentTimeline({
+  stages,
+  decision,
+}: {
+  stages: StageView[];
+  decision?: AgentDecision | null;
+}) {
   const { t } = useLanguage();
   return (
     <div className="rounded-xl border bg-muted/30 p-3">
+      {decision && (
+        <div className="mb-3 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1 font-semibold text-primary">
+              <Sparkles className="h-3.5 w-3.5" />
+              {t("自主决策")}
+            </span>
+            <span className="rounded-full bg-background/80 px-2 py-0.5">
+              {t("策略")}：
+              {decision.strategy === "deep" ? t("深度模式") : t("快速模式")}
+            </span>
+            <span className="rounded-full bg-background/80 px-2 py-0.5">
+              {t("复杂度")}：{t(COMPLEXITY_LABEL_KEY[decision.complexity])}
+            </span>
+            <span className="rounded-full bg-background/80 px-2 py-0.5">
+              {t("检索范围")}：Top {decision.retrievalTopK}
+            </span>
+            {decision.toolPlan.length > 0 && (
+              <span className="rounded-full bg-background/80 px-2 py-0.5">
+                {t("工具组合")}：{decision.toolPlan.join(" / ")}
+              </span>
+            )}
+            {decision.webSearchEnabled && (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+                {t("已启用联网搜索")}
+              </span>
+            )}
+            {decision.replanned && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">
+                {t("已触发二次检索")}
+              </span>
+            )}
+          </div>
+          {decision.reasons.length > 0 && (
+            <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+              {decision.reasons.join("；")}
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
         {stages.map((item, index) => {
           const Icon = ICONS[item.stage];

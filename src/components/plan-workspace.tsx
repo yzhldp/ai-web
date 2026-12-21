@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -37,12 +38,22 @@ import {
 import { AnalysisPanel, SourceList, ToolTraceList } from "@/components/source-list";
 import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
-import { KnowledgePanel } from "@/components/knowledge-panel";
 import { ApiKeyPanel } from "@/components/api-key-panel";
+
+const KnowledgePanel = dynamic(
+  () =>
+    import("@/components/knowledge-panel").then((mod) => mod.KnowledgePanel),
+  {
+    loading: () => (
+      <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
+    ),
+  }
+);
 import { TrustPanel } from "@/components/trust-panel";
 import { useLanguage } from "@/components/language-provider";
 import { takePlanDraft } from "@/lib/plan-draft";
 import type {
+  AgentDecision,
   AgentEvent,
   AgentPublicResult,
   AgentUsage,
@@ -181,6 +192,7 @@ export function PlanWorkspace({
     fallbacks: number;
   } | null>(null);
   const [attempts, setAttempts] = useState<ProviderAttemptView[]>([]);
+  const [decision, setDecision] = useState<AgentDecision | null>(null);
 
   const [tab, setTab] = useState<TabKey>("plan");
   const [generating, setGenerating] = useState(false);
@@ -389,6 +401,9 @@ export function PlanWorkspace({
   const handleEvent = useCallback(
     (event: AgentEvent) => {
       switch (event.type) {
+        case "decision":
+          setDecision(event.decision);
+          break;
         case "stage": {
           const status =
             event.status === "start"
@@ -464,6 +479,7 @@ export function PlanWorkspace({
           setLatencyMs(event.data.latencyMs);
           setWarnings(event.data.warnings);
           setAttempts(event.data.attempts ?? []);
+          if (event.data.decision) setDecision(event.data.decision);
           setProviderInfo((prev) => ({
             id: event.data.provider || prev?.id || "",
             label:
@@ -516,6 +532,7 @@ export function PlanWorkspace({
     setLatencyMs(0);
     setProviderInfo(null);
     setAttempts([]);
+    setDecision(null);
     setTab("plan");
     fullContentRef.current = "";
     toolStartedAtRef.current = {};
@@ -962,7 +979,7 @@ export function PlanWorkspace({
             </div>
           </div>
 
-          <AgentTimeline stages={stages} />
+          <AgentTimeline stages={stages} decision={decision} />
 
           {attempts.length > 0 && (
             <details

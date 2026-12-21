@@ -6,7 +6,7 @@
  * 任一阶段失败均有降级路径，只有「方案生成」失败才会中断。
  */
 
-import { generateText } from "ai";
+import { generateText, jsonSchema, tool as aiTool, type ToolSet } from "ai";
 import { getVisionModel, hasVisionModel } from "@/lib/ai";
 import {
   generateJSONWithFailover,
@@ -24,6 +24,7 @@ import {
   analysisSchema,
   qualitySchema,
   STAGE_LABELS,
+  type AgentDecision,
   type AgentEvent,
   type AgentResult,
   type AgentStage,
@@ -52,6 +53,15 @@ import {
   summarizeSchedule,
   summarizeTech,
 } from "./tools";
+import {
+  decideAgentStrategy,
+  mergeSourceRefs,
+  shouldExpandRetrieval,
+} from "./strategy";
+import {
+  callExternalMcpTool,
+  listExternalMcpTools,
+} from "@/lib/mcp/client";
 
 export interface RunAgentInput {
   /** 当前用户 ID，用于读取用户自带 Key 与资源库 */
@@ -150,6 +160,9 @@ export function heuristicAnalysis(input: {
 
 /** 汇总工具执行结果，控制回填长度 */
 function summarizeToolResult(name: string, result: unknown): string {
+  if (typeof result === "string") {
+    return result.replace(/\s+/g, " ").slice(0, 320);
+  }
   if (Array.isArray(result)) {
     return `检索到 ${result.length} 条知识库依据`;
   }
@@ -219,13 +232,46 @@ async function analyzeRequirements(
   }
 }
 
+async function buildAgentTools(): Promise<{
+  tools: ToolSet;
+  externalNames: string[];
+}> {
+  const tools: ToolSet = { ...planningTools };
+  let externalTools: Awaited<ReturnType<typeof listExternalMcpTools>> = [];
+  try {
+    externalTools = await listExternalMcpTools();
+  } catch {
+    externalTools = [];
+  }
+  const externalNames: string[] = [];
+  for (const item of externalTools) {
+    const safeName = `mcp_${item.server}_${item.name}`
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .slice(0, 60);
+    if (!safeName || tools[safeName]) continue;
+    tools[safeName] = aiTool({
+      description: `[外部 MCP · ${item.server}] ${item.description || item.name}`,
+      parameters: jsonSchema(item.inputSchema as Parameters<typeof jsonSchema>[0]),
+      execute: async (args: unknown) =>
+        callExternalMcpTool(
+          item.server,
+          item.name,
+          (args && typeof args === "object" ? args : {}) as Record<string, unknown>
+        ),
+    }) as ToolSet[string];
+    externalNames.push(`${safeName}（${item.description || item.name}）`);
+  }
+  return { tools, externalNames };
+}
+
 async function runToolStage(
   input: RunAgentInput,
   analysis: PlanAnalysis,
   sources: SourceRef[],
   emit: (event: AgentEvent) => void,
   warnings: string[],
-  providers: ModelProvider[]
+  providers: ModelProvider[],
+  decision: AgentDecision
 ): Promise<{ trace: ToolTrace[]; findings: string; usage: AgentUsage; attempts: ProviderAttempt[] }> {
   const trace: ToolTrace[] = [];
   let findings = "";
@@ -234,10 +280,17 @@ async function runToolStage(
 
   try {
     const started = Date.now();
+    const { tools: availableTools, externalNames } = await buildAgentTools();
+    const strategyHint = `\n\n【自主决策器执行建议】
+优先调用工具：${decision.toolPlan.join("、") || "按需调用"}。${
+      decision.webSearchEnabled
+        ? "已检测到实时信息需求，请调用 web_search 获取最新公开信息，并在结论中注明来源与日期。"
+        : "当前无需调用 web_search。"
+    }${externalNames.length ? `\n已发现并使用外部 MCP 工具：${externalNames.join("；")}；当外部数据能提升结论准确性时优先调用。` : ""}`;
     const result = await generateTextWithFailover({
       system: buildToolSystemPrompt(),
-      prompt: buildToolUserPrompt(analysis, input.mode, sources, input.instruction),
-      tools: planningTools,
+      prompt: `${buildToolUserPrompt(analysis, input.mode, sources, input.instruction)}${strategyHint}`,
+      tools: availableTools,
       maxSteps: 3,
       temperature: 0.2,
       timeoutMs: 60000,
@@ -351,15 +404,31 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
 
   const startedAt = Date.now();
   const warnings: string[] = [];
-  if (process.env.AI_FAILOVER_DEMO === "1" || process.env.AI_FAILOVER_DEMO === "true") {
-    warnings.push("演示模式：首选供应商将被强制返回 401，用于验证自动故障转移链路。");
-  }
   const safetyFlags: string[] = [];
   const allAttempts: ProviderAttempt[] = [];
   const usage = emptyUsage();
   const deep = input.deep;
   let fallbackCount = 0;
   let providerInfo: { id: string; label: string; model: string } | null = null;
+
+  // ===== 阶段零：自主决策（评估复杂度、检索范围、工具组合与联网需求） =====
+  const decision = decideAgentStrategy({
+    mode,
+    action: input.action,
+    painPoint: input.painPoint,
+    demand: input.demand,
+    idea: input.idea,
+    instruction: input.instruction,
+    context: input.context,
+    deep,
+    hasImage: Boolean(input.imageDataUrl),
+    tavilyConfigured: Boolean(process.env.TAVILY_API_KEY),
+  });
+  emit({ type: "decision", decision });
+
+  if (process.env.AI_FAILOVER_DEMO === "1" || process.env.AI_FAILOVER_DEMO === "true") {
+    warnings.push("演示模式：首选供应商将被强制返回 401，用于验证自动故障转移链路。");
+  }
 
   const countFailures = (attempts: ProviderAttempt[]) => {
     fallbackCount += attempts.filter((item) => !item.ok).length;
@@ -435,14 +504,16 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     .filter(Boolean)
     .join(" ");
 
-  const knowledgeSources: SourceRef[] = searchKnowledge(query, { topK: 6 }).map((item) => ({
+  const knowledgeSources: SourceRef[] = searchKnowledge(query, {
+    topK: decision.retrievalTopK,
+  }).map((item) => ({
     ...item,
     sourceType: "knowledge",
     grounded: isContentGrounded(item.docId, item.content),
   }));
   // 用户资源库与内置知识库同时召回，按得分融合后排在前 8 条
   const resourceSources = await searchUserResources(input.userId, query, {
-    topK: 3,
+    topK: decision.complexity === "high" ? 4 : 3,
     minScore: 0.16,
   });
   let sources: SourceRef[] = [...knowledgeSources, ...resourceSources]
@@ -458,12 +529,49 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
       })
     );
   }
+
+  // 自主重规划：首轮召回不足时自动扩展关键词进行二次检索并合并去重
+  if (
+    decision.adaptiveRetrieval &&
+    shouldExpandRetrieval(sources, decision.replanThreshold)
+  ) {
+    const expandedQuery = `${query} ${
+      mode === "business"
+        ? "商业模式 目标用户 落地计划 竞品分析"
+        : "系统架构 技术选型 开发排期 验收标准"
+    }`;
+    const extraKnowledge: SourceRef[] = searchKnowledge(expandedQuery, {
+      topK: decision.retrievalTopK,
+    }).map((item) => ({
+      ...item,
+      sourceType: "knowledge" as const,
+      grounded: isContentGrounded(item.docId, item.content),
+    }));
+    const extraResources = await searchUserResources(input.userId, expandedQuery, {
+      topK: 2,
+      minScore: 0.14,
+    });
+    const merged = mergeSourceRefs(
+      sources,
+      [...extraKnowledge, ...extraResources],
+      8
+    );
+    if (
+      merged.length > sources.length ||
+      (merged[0]?.score ?? 0) > (sources[0]?.score ?? 0)
+    ) {
+      sources = merged;
+      decision.replanned = true;
+      emit({ type: "decision", decision: { ...decision } });
+    }
+  }
+
   emit({ type: "sources", sources });
   stageEnd(
     "retrieve",
     retrieveStart,
     sources.length
-      ? `命中 ${sources.length} 条依据（资源库 ${resourceSources.length} 条）· 最高相关度 ${sources[0]?.score ?? 0}`
+      ? `命中 ${sources.length} 条依据（资源库 ${resourceSources.length} 条）· 最高相关度 ${sources[0]?.score ?? 0}${decision.replanned ? " · 已自动扩展关键词二次检索" : ""}`
       : "未命中高相关度资料"
   );
 
@@ -472,8 +580,19 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   let toolFindings = "";
   if (deep) {
     const toolsStart = Date.now();
-    stageStart("tools", "Function Calling：知识检索 / 技术选型 / 排期估算 / 风险清单");
-    const result = await runToolStage(input, analysis, sources, emit, warnings, providers);
+    stageStart(
+      "tools",
+      `自主规划工具：${decision.toolPlan.join(" / ") || "知识检索 / 技术选型 / 排期估算 / 风险清单"}`
+    );
+    const result = await runToolStage(
+      input,
+      analysis,
+      sources,
+      emit,
+      warnings,
+      providers,
+      decision
+    );
     tools = result.trace;
     toolFindings = result.findings;
     addUsage(usage, result.usage);
@@ -637,6 +756,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     model: providerInfo?.model ?? "",
     fallbacks: fallbackCount,
     attempts: allAttempts,
+    decision,
   };
 
   emit({ type: "done", data: publicResult });

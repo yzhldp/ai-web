@@ -75,6 +75,29 @@ export interface ToolTrace {
   durationMs: number;
 }
 
+export type AgentComplexity = "low" | "medium" | "high";
+
+/** Agent 自主决策结果：根据输入复杂度、实时信息需求动态规划执行策略 */
+export interface AgentDecision {
+  strategy: "deep" | "fast";
+  complexity: AgentComplexity;
+  reasons: string[];
+  /** 知识检索条数 */
+  retrievalTopK: number;
+  /** 计划使用的工具集合 */
+  toolPlan: string[];
+  /** 是否启用联网搜索 */
+  webSearchEnabled: boolean;
+  /** 是否检测到实时信息需求 */
+  webSearchRequested: boolean;
+  /** 是否启用召回不足时的自动扩展检索 */
+  adaptiveRetrieval: boolean;
+  /** 触发二次检索的相关度阈值 */
+  replanThreshold: number;
+  /** 是否因召回不足触发了二次检索 */
+  replanned?: boolean;
+}
+
 export interface AgentUsage {
   promptTokens: number;
   completionTokens: number;
@@ -100,10 +123,12 @@ export interface AgentResult {
   model: string;
   /** 本次运行中自动切换供应商的次数 */
   fallbacks: number;
+  decision?: AgentDecision;
 }
 
 /** 流式事件协议（SSE 的 data 字段） */
 export type AgentEvent =
+  | { type: "decision"; decision: AgentDecision }
   | {
       type: "stage";
       stage: AgentStage;
@@ -152,4 +177,5 @@ export interface AgentPublicResult {
   model: string;
   fallbacks: number;
   attempts?: ProviderAttempt[];
+  decision?: AgentDecision;
 }

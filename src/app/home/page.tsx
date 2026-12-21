@@ -11,6 +11,7 @@ import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
 import { InspirationTemplates } from "@/components/inspiration-templates";
 import { ExecutionShowcase } from "@/components/execution-showcase";
+import { ValueScenarios } from "@/components/value-scenarios";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { TrustBadge } from "@/components/trust-panel";
 import { UserAvatar } from "@/components/user-avatar";
@@ -87,6 +88,7 @@ export default async function HomePage() {
         <HomeHero />
         <InspirationTemplates />
         <ExecutionShowcase />
+        <ValueScenarios />
 
         {/* 社区精选：公开项目 */}
         <section

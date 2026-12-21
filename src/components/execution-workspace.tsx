@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -30,8 +31,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/components/language-provider";
-import { ExecutionMaterialLibrary } from "@/components/execution-material-library";
 import { deriveWorkspaceTitle } from "@/lib/execution/tasks";
+
+const ExecutionMaterialLibrary = dynamic(
+  () =>
+    import("@/components/execution-material-library").then(
+      (mod) => mod.ExecutionMaterialLibrary
+    ),
+  {
+    loading: () => (
+      <div className="h-48 animate-pulse rounded-2xl bg-muted/50" />
+    ),
+  }
+);
 import { getBuiltInMaterial } from "@/lib/execution/library";
 import type {
   ExecutionCheckinView,

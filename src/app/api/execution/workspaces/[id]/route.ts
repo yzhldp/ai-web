@@ -3,7 +3,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { serializeMaterial, serializeTask } from "@/lib/execution/serialize";
-import type { ExecutionWorkspaceDetail } from "@/lib/execution/shared";
+import { enrichExecutionTask } from "@/lib/execution/library";
+import type { ExecutionWorkspaceDetail, ExecutionTaskView } from "@/lib/execution/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,43 @@ export async function GET(
     return NextResponse.json({ error: "工作区不存在或无权访问" }, { status: 404 });
   }
 
+  const resourceIds = workspace.materials
+    .map((material) => material.resourceId)
+    .filter((id): id is string => Boolean(id));
+  const resources = resourceIds.length
+    ? await prisma.resource.findMany({
+        where: { id: { in: resourceIds }, userId: user.id },
+        select: { id: true, kind: true, mimeType: true, fileName: true, size: true },
+      })
+    : [];
+  const resourceMap = new Map(resources.map((resource) => [resource.id, resource]));
+
+  const tasks: ExecutionTaskView[] = workspace.tasks.map((task) => {
+    const serialized = serializeTask(task);
+    // 兼容旧版本已创建的任务：缺少教程与资料时按当前工作区资料自动补齐
+    if (
+      !serialized.tutorial &&
+      serialized.steps.length === 0 &&
+      serialized.materialRefs.length === 0
+    ) {
+      const prepared = enrichExecutionTask(
+        {
+          title: task.title,
+          description: task.description,
+          phase: task.phase,
+        },
+        workspace.materials
+      );
+      return {
+        ...serialized,
+        tutorial: prepared.tutorial,
+        steps: prepared.steps,
+        materialRefs: prepared.materialRefs,
+      };
+    }
+    return serialized;
+  });
+
   const detail: ExecutionWorkspaceDetail = {
     id: workspace.id,
     planId: workspace.planId,
@@ -58,8 +96,13 @@ export async function GET(
       idea: workspace.plan.idea,
       updatedAt: workspace.plan.updatedAt.toISOString(),
     },
-    tasks: workspace.tasks.map(serializeTask),
-    materials: workspace.materials.map(serializeMaterial),
+    tasks,
+    materials: workspace.materials.map((material) =>
+      serializeMaterial(
+        material,
+        material.resourceId ? resourceMap.get(material.resourceId) : undefined
+      )
+    ),
   };
 
   return NextResponse.json({ workspace: detail });

@@ -6,6 +6,7 @@ import { readJsonBody } from "@/lib/security/request";
 import { formatZodError, executionTaskCreateSchema } from "@/lib/validation";
 import { inspectInput } from "@/lib/safety";
 import { serializeTask } from "@/lib/execution/serialize";
+import { enrichExecutionTask } from "@/lib/execution/library";
 
 /** POST /api/execution/workspaces/[id]/tasks —— 手动添加执行任务 */
 export async function POST(
@@ -26,7 +27,10 @@ export async function POST(
 
   const workspace = await prisma.executionWorkspace.findFirst({
     where: { id, userId: user.id },
-    select: { id: true },
+    select: {
+      id: true,
+      materials: { select: { id: true, title: true, content: true, category: true } },
+    },
   });
   if (!workspace) {
     return NextResponse.json({ error: "工作区不存在或无权访问" }, { status: 404 });
@@ -49,12 +53,23 @@ export async function POST(
 
   try {
     const count = await prisma.executionTask.count({ where: { workspaceId: workspace.id } });
-    const task = await prisma.executionTask.create({
-      data: {
-        workspaceId: workspace.id,
+    const prepared = enrichExecutionTask(
+      {
         title: parsed.data.title,
         description: parsed.data.description,
         phase: parsed.data.phase,
+      },
+      workspace.materials
+    );
+    const task = await prisma.executionTask.create({
+      data: {
+        workspaceId: workspace.id,
+        title: prepared.title,
+        description: prepared.description,
+        phase: prepared.phase,
+        tutorial: prepared.tutorial,
+        steps: JSON.stringify(prepared.steps),
+        materialRefs: JSON.stringify(prepared.materialRefs),
         sortOrder: count,
       },
     });

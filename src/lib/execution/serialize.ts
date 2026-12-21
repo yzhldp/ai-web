@@ -4,6 +4,7 @@ import type {
   ExecutionTask,
 } from "@prisma/client";
 import {
+  parseMaterialRefs,
   parseStringArray,
   type ExecutionCheckinView,
   type ExecutionMaterialCategory,
@@ -12,6 +13,14 @@ import {
   type ExecutionTaskView,
   type VerificationSource,
 } from "./shared";
+
+export interface SerializableResource {
+  id: string;
+  kind: string;
+  mimeType: string;
+  fileName: string;
+  size: number;
+}
 
 export function serializeCheckin(checkin: ExecutionCheckin): ExecutionCheckinView {
   return {
@@ -43,6 +52,9 @@ export function serializeTask(
     title: task.title,
     description: task.description,
     phase: task.phase,
+    tutorial: task.tutorial ?? "",
+    steps: parseStringArray(task.steps),
+    materialRefs: parseMaterialRefs(task.materialRefs),
     sortOrder: task.sortOrder,
     status,
     createdAt: task.createdAt.toISOString(),
@@ -51,7 +63,10 @@ export function serializeTask(
   };
 }
 
-export function serializeMaterial(material: ExecutionMaterial): ExecutionMaterialView {
+export function serializeMaterial(
+  material: ExecutionMaterial,
+  resource?: SerializableResource | null
+): ExecutionMaterialView {
   return {
     id: material.id,
     title: material.title,
@@ -60,6 +75,16 @@ export function serializeMaterial(material: ExecutionMaterial): ExecutionMateria
       : "learning") as ExecutionMaterialCategory,
     url: material.url || null,
     content: material.content,
+    file: resource
+      ? {
+          resourceId: resource.id,
+          kind: resource.kind,
+          mimeType: resource.mimeType,
+          fileName: resource.fileName,
+          size: resource.size,
+          url: `/api/resources/${resource.id}/file`,
+        }
+      : null,
     createdAt: material.createdAt.toISOString(),
     updatedAt: material.updatedAt.toISOString(),
   };

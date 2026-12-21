@@ -420,6 +420,15 @@ test("个人主页载入历史方案继续迭代并完成执行工作区打卡",
     page.getByRole("button", { name: "打卡提交" }).first()
   ).toBeVisible({ timeout: 15_000 });
 
+  // 每个任务包含详细教程、步骤与匹配的内置资料
+  await expect(
+    page.getByText("任务教程与配套资料").first()
+  ).toBeVisible();
+  await expect(page.getByText("配套资料", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.locator('a[href^="/execution-library/"]').first()
+  ).toBeVisible();
+
   // 打卡提交并由检验引擎给出评分
   await page.getByRole("button", { name: "打卡提交" }).first().click();
   await page
@@ -434,8 +443,14 @@ test("个人主页载入历史方案继续迭代并完成执行工作区打卡",
     page.getByText("本地规则校验", { exact: true }).first()
   ).toBeVisible();
 
-  // 工作区资料库添加学习资料与链接
+  // 工作区资料库：查看内置资料（含 PDF / 文档 / 图片 / 链接）
   await page.getByRole("tab", { name: /工作区资料库/ }).click();
+  await expect(page.getByText("内置资料").first()).toBeVisible();
+  await expect(page.getByText("任务执行与验收检查表")).toBeVisible();
+  await expect(page.getByText("需求说明（PRD）模板")).toBeVisible();
+
+  // 切换到「我的资料」，添加链接资料并上传文件
+  await page.getByRole("button", { name: /我的资料/ }).click();
   await page.getByLabel("资料标题").fill("E2E 学习资料");
   await page.getByLabel("资料链接").fill("https://example.com/guide");
   await page
@@ -449,11 +464,28 @@ test("个人主页载入历史方案继续迭代并完成执行工作区打卡",
     page.getByRole("link", { name: /打开链接/ }).first()
   ).toHaveAttribute("href", "https://example.com/guide");
 
-  // 刷新后任务打卡与资料仍然保留
+  await page.getByLabel("选择要上传的资料文件").setInputFiles({
+    name: "e2e-upload.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("执行工作区学习笔记内容，包含任务执行步骤与参考资料。"),
+  });
+  await page.getByLabel("文件标题").fill("E2E 上传文档");
+  await page.getByRole("button", { name: "上传文件到资料库" }).click();
+  await expect(page.getByText("E2E 上传文档")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // 刷新后任务打卡与内置 / 用户资料仍然保留
   await page.reload();
   await expect(
     page.getByRole("button", { name: "更新打卡" }).first()
   ).toBeVisible({ timeout: 15_000 });
   await page.getByRole("tab", { name: /工作区资料库/ }).click();
+  await expect(page.getByRole("button", { name: /内置资料/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: /我的资料/ }).click();
   await expect(page.getByText("E2E 学习资料")).toBeVisible();
+  await expect(page.getByText("E2E 上传文档")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /打开文件/ }).first()
+  ).toHaveAttribute("href", /\/api\/resources\/.+\/file/);
 });

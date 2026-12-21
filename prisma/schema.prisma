@@ -213,15 +213,18 @@ model ExecutionWorkspace {
 
 /// 执行任务（由方案拆解或手动添加）
 model ExecutionTask {
-  id          String   @id @default(cuid())
-  workspaceId String
-  title       String
-  description String   @default("")
-  phase       String   @default("")
-  sortOrder   Int      @default(0)
-  status      String   @default("todo") // todo 待执行 / completed 已通过 / needs_work 待改进
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  workspaceId  String
+  title        String
+  description  String   @default("")
+  phase        String   @default("")
+  tutorial     String   @default("") // 详细教程说明
+  steps        String   @default("[]") // JSON 数组：执行步骤
+  materialRefs String   @default("[]") // JSON 数组：匹配的内置 / 用户资料
+  sortOrder    Int      @default(0)
+  status       String   @default("todo") // todo 待执行 / completed 已通过 / needs_work 待改进
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   workspace ExecutionWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   checkins  ExecutionCheckin[]
@@ -258,10 +261,12 @@ model ExecutionMaterial {
   category    String   @default("learning") // learning 学习资料 / resource 参考资源
   url         String?
   content     String   @default("")
+  resourceId  String? // 关联用户上传的 Resource（图片 / PDF / 文档等）
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   workspace ExecutionWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt])
+  @@index([resourceId])
 }

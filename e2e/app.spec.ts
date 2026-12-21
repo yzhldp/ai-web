@@ -123,6 +123,24 @@ test("测试账号可以登录并进入首页", async ({ page }) => {
   await expect(
     page.locator("#execution").getByRole("link", { name: /进入方案执行工作区/ })
   ).toBeVisible();
+
+  // 测试账号固定保存 4 个方案：工具 / 创业各两个，且各自公开一个、私有一个
+  const plansResponse = await page.request.get("/api/plans");
+  expect(plansResponse.ok()).toBe(true);
+  const plansData = (await plansResponse.json()) as {
+    plans?: { id: string; mode: string; visibility: string }[];
+  };
+  const fixedPlans = (plansData.plans ?? []).filter((plan) =>
+    plan.id.startsWith("test-plan-")
+  );
+  const toolPlans = fixedPlans.filter((plan) => plan.mode === "tool");
+  const businessPlans = fixedPlans.filter((plan) => plan.mode === "business");
+  expect(toolPlans).toHaveLength(2);
+  expect(businessPlans).toHaveLength(2);
+  expect(toolPlans.filter((plan) => plan.visibility === "public")).toHaveLength(1);
+  expect(toolPlans.filter((plan) => plan.visibility === "private")).toHaveLength(1);
+  expect(businessPlans.filter((plan) => plan.visibility === "public")).toHaveLength(1);
+  expect(businessPlans.filter((plan) => plan.visibility === "private")).toHaveLength(1);
 });
 
 test("支持明暗主题与中英文切换", async ({ page }) => {

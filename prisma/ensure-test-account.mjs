@@ -8,9 +8,9 @@ import { TEST_ACCOUNT, ensureTestAccount } from "./test-account.mjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  const created = await ensureTestAccount(prisma);
+  const result = await ensureTestAccount(prisma);
   console.log(
-    `[test-account] ${created ? "已创建" : "已存在"}：${TEST_ACCOUNT.username} / ${TEST_ACCOUNT.password}`
+    `[test-account] 账号${result.created ? "已创建" : "已存在"}：${TEST_ACCOUNT.username} / ${TEST_ACCOUNT.password}；固定方案 ${result.planCount} 个（工具公开 / 工具私有 / 创业公开 / 创业私有）`
   );
 }
 

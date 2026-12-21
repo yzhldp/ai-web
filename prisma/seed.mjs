@@ -427,7 +427,7 @@ async function ensureFavorite(data) {
 async function main() {
   const hashedPassword = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  const testAccountCreated = await ensureTestAccount(prisma);
+  const testAccount = await ensureTestAccount(prisma);
 
   let userCount = 0;
   for (const user of USERS) {
@@ -458,7 +458,7 @@ async function main() {
     `[seed] 演示数据就绪：新增用户 ${userCount}，公开/私有项目 ${planCount}，评论 ${commentCount}，点赞 ${likeCount}，收藏 ${favoriteCount}`
   );
   console.log(
-    `[seed] 永久测试账号${testAccountCreated ? "已创建" : "已存在"}：${TEST_ACCOUNT.username} / ${TEST_ACCOUNT.password}`
+    `[seed] 永久测试账号${testAccount.created ? "已创建" : "已存在"}：${TEST_ACCOUNT.username} / ${TEST_ACCOUNT.password}；固定方案 ${testAccount.planCount} 个（工具 / 创业各一公开一私有）`
   );
 }
 

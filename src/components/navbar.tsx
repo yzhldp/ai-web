@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library, ListChecks } from "lucide-react";
+import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library, ListChecks, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { UserAvatar, type AvatarUser } from "@/components/user-avatar";
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { href: "/business", label: "创业创新", shortEn: "Startup", icon: Briefcase },
   { href: "/execution", label: "方案执行", shortEn: "Execute", icon: ListChecks },
   { href: "/resources", label: "资源库", shortEn: "Library", icon: Library },
+  { href: "/evaluation", label: "评测", shortEn: "Eval", icon: BarChart3 },
   { href: "/profile", label: "个人主页", shortEn: "Profile", icon: User },
 ];
 

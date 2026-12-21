@@ -104,6 +104,21 @@ export interface AgentUsage {
   totalTokens: number;
 }
 
+/** 自我评审与自动修订结果（用于展示修订 Diff 与 A/B 评测） */
+export interface AgentRevision {
+  applied: boolean;
+  reason: string;
+  summary: string;
+  critique: string[];
+  changedSections: string[];
+  beforeScore: number;
+  afterScore: number;
+  originalContent: string;
+  revisedContent: string;
+  beforeQuality?: QualityReport | null;
+  afterQuality?: QualityReport | null;
+}
+
 /** 一次 Agent 运行的完整结果 */
 export interface AgentResult {
   content: string;
@@ -124,6 +139,7 @@ export interface AgentResult {
   /** 本次运行中自动切换供应商的次数 */
   fallbacks: number;
   decision?: AgentDecision;
+  revision?: AgentRevision | null;
 }
 
 /** 流式事件协议（SSE 的 data 字段） */
@@ -144,6 +160,7 @@ export type AgentEvent =
   | { type: "provider"; provider: string; label: string; model: string; fallbacks: number }
   | { type: "quality"; quality: QualityReport }
   | { type: "diagram"; mermaid: string }
+  | { type: "revision"; revision: AgentRevision }
   | { type: "warning"; message: string }
   | { type: "done"; data: AgentPublicResult }
   | { type: "error"; message: string };
@@ -178,4 +195,5 @@ export interface AgentPublicResult {
   fallbacks: number;
   attempts?: ProviderAttempt[];
   decision?: AgentDecision;
+  revision?: AgentRevision | null;
 }

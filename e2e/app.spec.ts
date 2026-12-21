@@ -141,6 +141,11 @@ test("测试账号可以登录并进入首页", async ({ page }) => {
   expect(toolPlans.filter((plan) => plan.visibility === "private")).toHaveLength(1);
   expect(businessPlans.filter((plan) => plan.visibility === "public")).toHaveLength(1);
   expect(businessPlans.filter((plan) => plan.visibility === "private")).toHaveLength(1);
+
+  // 评测中心可正常访问
+  await page.goto("/evaluation");
+  await expect(page.getByRole("heading", { name: "评测中心" })).toBeVisible();
+  await expect(page.getByText("RAG 检索评测").first()).toBeVisible();
 });
 
 test("支持明暗主题与中英文切换", async ({ page }) => {

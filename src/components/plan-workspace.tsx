@@ -35,6 +35,7 @@ import {
   createInitialStages,
   type StageView,
 } from "@/components/agent-timeline";
+import { AgentRevisionPanel } from "@/components/agent-revision-panel";
 import { AnalysisPanel, SourceList, ToolTraceList } from "@/components/source-list";
 import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
@@ -56,6 +57,7 @@ import type {
   AgentDecision,
   AgentEvent,
   AgentPublicResult,
+  AgentRevision,
   AgentUsage,
   InitialPlanData,
   PlanAnalysis,
@@ -193,6 +195,7 @@ export function PlanWorkspace({
   } | null>(null);
   const [attempts, setAttempts] = useState<ProviderAttemptView[]>([]);
   const [decision, setDecision] = useState<AgentDecision | null>(null);
+  const [revision, setRevision] = useState<AgentRevision | null>(null);
 
   const [tab, setTab] = useState<TabKey>("plan");
   const [generating, setGenerating] = useState(false);
@@ -404,6 +407,16 @@ export function PlanWorkspace({
         case "decision":
           setDecision(event.decision);
           break;
+        case "revision":
+          setRevision(event.revision);
+          if (event.revision.applied) {
+            fullContentRef.current = event.revision.revisedContent;
+            setContent(event.revision.revisedContent);
+          } else {
+            fullContentRef.current = event.revision.originalContent;
+            setContent(event.revision.originalContent);
+          }
+          break;
         case "stage": {
           const status =
             event.status === "start"
@@ -480,6 +493,7 @@ export function PlanWorkspace({
           setWarnings(event.data.warnings);
           setAttempts(event.data.attempts ?? []);
           if (event.data.decision) setDecision(event.data.decision);
+          if (event.data.revision) setRevision(event.data.revision);
           setProviderInfo((prev) => ({
             id: event.data.provider || prev?.id || "",
             label:
@@ -533,6 +547,7 @@ export function PlanWorkspace({
     setProviderInfo(null);
     setAttempts([]);
     setDecision(null);
+    setRevision(null);
     setTab("plan");
     fullContentRef.current = "";
     toolStartedAtRef.current = {};
@@ -980,6 +995,12 @@ export function PlanWorkspace({
           </div>
 
           <AgentTimeline stages={stages} decision={decision} />
+
+          {revision && (
+            <div className="mt-2">
+              <AgentRevisionPanel revision={revision} />
+            </div>
+          )}
 
           {attempts.length > 0 && (
             <details

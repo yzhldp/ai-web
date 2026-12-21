@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { inspectInput, maskPII } from "@/lib/safety";
 import { writeAudit } from "@/lib/audit";
 import { runAgent } from "@/lib/agent/planner";
+import { revisionMetadata } from "@/lib/agent/revision";
 import type { AgentEvent } from "@/lib/agent/types";
 import { agentRequestSchema, formatZodError } from "@/lib/validation";
 import { readJsonBody } from "@/lib/security/request";
@@ -169,6 +171,55 @@ export async function POST(request: Request) {
               .join(" ")
           ).slice(0, 120),
         });
+
+        // 持久化 Agent 轨迹与自修订 A/B 数据，供评测中心与审计回溯
+        try {
+          const revision = result.revision ?? null;
+          const qualityBefore = revision?.beforeQuality ?? result.quality;
+          const qualityAfter = revision?.applied
+            ? revision.afterQuality ?? result.quality
+            : null;
+          const inputChars =
+            input.painPoint.length +
+            input.demand.length +
+            input.idea.length +
+            input.instruction.length;
+          await prisma.agentRun.create({
+            data: {
+              userId: user.id,
+              mode: input.mode,
+              action: input.action,
+              inputPreview: maskPII(
+                [input.painPoint, input.demand, input.idea, input.instruction]
+                  .filter(Boolean)
+                  .join(" ")
+              ).slice(0, 160),
+              inputChars,
+              decision: result.decision ? JSON.stringify(result.decision) : null,
+              analysis: result.analysis ? JSON.stringify(result.analysis) : null,
+              sourcesCount: result.sources.length,
+              tools: JSON.stringify(
+                result.tools.map((item) => ({
+                  name: item.name,
+                  summary: item.summary.slice(0, 120),
+                  durationMs: item.durationMs,
+                }))
+              ),
+              qualityBefore: qualityBefore ? JSON.stringify(qualityBefore) : null,
+              qualityAfter: qualityAfter ? JSON.stringify(qualityAfter) : null,
+              revision: revision ? JSON.stringify(revisionMetadata(revision)) : null,
+              draftContent: revision?.originalContent ?? null,
+              finalContent: result.content,
+              provider: result.provider || null,
+              model: result.model || null,
+              fallbacks: result.fallbacks,
+              latencyMs: result.latencyMs,
+              totalTokens: result.usage.totalTokens,
+            },
+          });
+        } catch (persistError) {
+          console.error("[agent] 保存 Agent 运行轨迹失败", persistError);
+        }
       } catch (error) {
         console.error("[agent] 生成失败", error);
         const message =

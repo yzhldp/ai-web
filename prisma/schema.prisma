@@ -31,6 +31,7 @@ model User {
   resources        Resource[]
   avatarFile       UserAvatar?
   executionWorkspaces ExecutionWorkspace[]
+  agentRuns        AgentRun[]
 }
 
 /// 用户头像文件（与 User 一对一，避免用户基础查询携带二进制大字段）
@@ -251,6 +252,35 @@ model ExecutionCheckin {
   task ExecutionTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([taskId, createdAt])
+}
+
+/// Agent 运行轨迹与自修订评测记录
+model AgentRun {
+  id             String   @id @default(cuid())
+  userId         String
+  mode           String
+  action         String   @default("generate") // generate / iterate
+  inputPreview   String   @default("") // 脱敏后的输入摘要
+  inputChars     Int      @default(0)
+  decision       String? // 自主决策 JSON
+  analysis       String? // 需求解析 JSON
+  sourcesCount   Int      @default(0)
+  tools          String? // 工具调用摘要 JSON
+  qualityBefore  String? // 初稿质检 JSON
+  qualityAfter   String? // 自修订后质检 JSON
+  revision       String? // 修订元数据 JSON
+  draftContent   String? // 修订前初稿
+  finalContent   String // 最终方案正文
+  provider       String?
+  model          String?
+  fallbacks      Int      @default(0)
+  latencyMs      Int      @default(0)
+  totalTokens    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 /// 执行工作区资料库（学习资料与常用资源）

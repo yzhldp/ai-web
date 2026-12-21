@@ -27,6 +27,7 @@ import {
   type AgentDecision,
   type AgentEvent,
   type AgentResult,
+  type AgentRevision,
   type AgentStage,
   type AgentUsage,
   type PlanAnalysis,
@@ -62,6 +63,14 @@ import {
   callExternalMcpTool,
   listExternalMcpTools,
 } from "@/lib/mcp/client";
+import {
+  averageQualityScore,
+  buildAgentRevision,
+  buildRevisionPrompt,
+  normalizeRevisionOutput,
+  revisionSchema,
+  shouldTriggerRevision,
+} from "./revision";
 
 export interface RunAgentInput {
   /** 当前用户 ID，用于读取用户自带 Key 与资源库 */
@@ -390,6 +399,45 @@ async function runToolStage(
   return { trace, findings, usage, attempts };
 }
 
+/** 质检评分与架构图生成（初评 / 修订后复评共用） */
+async function gradePlan(
+  content: string,
+  analysis: PlanAnalysis,
+  input: RunAgentInput,
+  providers: ModelProvider[],
+  usage: AgentUsage,
+  onAttempts: (attempts: ProviderAttempt[]) => void,
+  warningPrefix: string,
+  warnings: string[]
+): Promise<{ quality: QualityReport; evaluated: boolean }> {
+  try {
+    const result = await generateJSONWithFailover({
+      schema: qualitySchema,
+      temperature: 0.2,
+      timeoutMs: 60000,
+      signal: input.signal,
+      providers,
+      preferredProvider: input.preferredProvider,
+      prompt: `${buildQualityPrompt(content, analysis)}
+
+只输出一个 JSON 对象，不要输出解释或 Markdown 代码围栏。JSON 字段必须包含：dimensions（正好 5 个，元素含 name、score、comment）、suggestions（字符串数组，最多 6 条）、mermaid（字符串）。`,
+    });
+    addUsage(usage, result.usage);
+    onAttempts(result.attempts);
+    return {
+      quality: {
+        ...result.value,
+        mermaid: normalizeMermaid(result.value.mermaid, analysis),
+      },
+      evaluated: true,
+    };
+  } catch (error) {
+    warnings.push(`${warningPrefix}模型调用失败，已使用本地启发式评分。`);
+    console.warn(`[agent] ${warningPrefix} fallback:`, error);
+    return { quality: fallbackQuality(content, analysis), evaluated: false };
+  }
+}
+
 /** 执行完整 Agent 工作流 */
 export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   const { mode, emit } = input;
@@ -682,36 +730,144 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   }
   stageEnd("generate", generateStart, `${fullContent.length} 字`);
 
-  // ===== 阶段五：质检 + 架构图 =====
+  // ===== 阶段五：质检 + Critic 自修订 + 架构图 =====
   const qualityStart = Date.now();
   stageStart("quality", "五维质量评分与架构图生成");
-  let quality: QualityReport | null = null;
-  if (deep) {
+  const firstGrade = deep
+    ? await gradePlan(
+        fullContent,
+        analysis,
+        input,
+        providers,
+        usage,
+        (attempts) => {
+          countFailures(attempts);
+          allAttempts.push(...attempts);
+        },
+        "",
+        warnings
+      )
+    : { quality: fallbackQuality(fullContent, analysis), evaluated: false };
+  let quality: QualityReport = firstGrade.quality;
+  let revision: AgentRevision | null = null;
+
+  // Critic + Reviser：深度模式下针对质检薄弱项自动修订，并复评验证是否提升
+  if (deep && shouldTriggerRevision(quality, deep)) {
+    const beforeScore = averageQualityScore(quality);
     try {
+      const revisionPrompt = buildRevisionPrompt({
+        content: fullContent,
+        quality,
+        analysis,
+        mode,
+      });
       const result = await generateJSONWithFailover({
-        schema: qualitySchema,
-        temperature: 0.2,
-        timeoutMs: 60000,
+        schema: revisionSchema,
+        system: revisionPrompt.system,
+        prompt: `${revisionPrompt.prompt}\n\n只输出一个 JSON 对象，不要输出解释或 Markdown 代码围栏。`,
+        temperature: 0.25,
+        timeoutMs: 90000,
         signal: input.signal,
         providers,
         preferredProvider: input.preferredProvider,
-        prompt: `${buildQualityPrompt(fullContent, analysis)}
-
-只输出一个 JSON 对象，不要输出解释或 Markdown 代码围栏。JSON 字段必须包含：dimensions（正好 5 个，元素含 name、score、comment）、suggestions（字符串数组，最多 6 条）、mermaid（字符串）。`,
       });
       addUsage(usage, result.usage);
       countFailures(result.attempts);
+      allAttempts.push(...result.attempts);
 
-      quality = {
-        ...result.value,
-        mermaid: normalizeMermaid(result.value.mermaid, analysis),
-      };
+      const normalized = normalizeRevisionOutput(
+        {
+          decision: result.value.decision ?? "revise",
+          summary: result.value.summary ?? "",
+          critique: Array.isArray(result.value.critique)
+            ? result.value.critique
+            : [],
+          changedSections: Array.isArray(result.value.changedSections)
+            ? result.value.changedSections
+            : [],
+          content: result.value.content ?? "",
+        },
+        fullContent
+      );
+      if (normalized.applied) {
+        const sanitizedRev = sanitizeOutput(normalized.revisedContent, {
+          requireDisclaimer: true,
+        });
+        safetyFlags.push(...sanitizedRev.flags);
+        let revisedContent = sanitizedRev.content;
+        const citationCheckRev = validateCitations(revisedContent, sources.length);
+        revisedContent = citationCheckRev.content;
+        if (citationCheckRev.invalid.length) {
+          safetyFlags.push(`已移除修订稿非法引用 [${citationCheckRev.invalid.join(",")}]`);
+        }
+        const outputRisksRev = inspectOutput(revisedContent);
+        if (outputRisksRev.length) {
+          safetyFlags.push(...outputRisksRev.map((risk) => `修订稿输出风险·${risk}`));
+        }
+
+        if (revisedContent.trim().length >= 300) {
+          const afterGrade = await gradePlan(
+            revisedContent,
+            analysis,
+            input,
+            providers,
+            usage,
+            (attempts) => {
+              countFailures(attempts);
+              allAttempts.push(...attempts);
+            },
+            "修订后质检",
+            warnings
+          );
+          const afterScore = averageQualityScore(afterGrade.quality);
+          const keepOriginal = afterGrade.evaluated && afterScore < beforeScore;
+          revision = buildAgentRevision({
+            normalized,
+            originalContent: fullContent,
+            revisedContent,
+            beforeScore,
+            afterScore: afterGrade.evaluated ? afterScore : beforeScore,
+            beforeQuality: quality,
+            afterQuality: afterGrade.evaluated ? afterGrade.quality : quality,
+            keptOriginal: keepOriginal,
+          });
+          if (!keepOriginal) {
+            fullContent = revisedContent;
+            if (afterGrade.evaluated) quality = afterGrade.quality;
+          }
+        } else {
+          revision = buildAgentRevision({
+            normalized: {
+              ...normalized,
+              applied: false,
+              reason: "修订稿内容过短，保留初稿",
+              changedSections: [],
+            },
+            originalContent: fullContent,
+            revisedContent: fullContent,
+            beforeScore,
+            afterScore: beforeScore,
+            beforeQuality: quality,
+            afterQuality: quality,
+          });
+        }
+      } else {
+        revision = buildAgentRevision({
+          normalized,
+          originalContent: fullContent,
+          revisedContent: fullContent,
+          beforeScore,
+          afterScore: beforeScore,
+          beforeQuality: quality,
+          afterQuality: quality,
+        });
+      }
+      emit({ type: "revision", revision });
     } catch (error) {
-      warnings.push("质检模型调用失败，已使用本地启发式评分。");
-      console.warn("[agent] quality fallback:", error);
+      warnings.push("Critic 自评审暂不可用，已保留初稿方案。");
+      console.warn("[agent] revision failed:", error);
     }
   }
-  if (!quality) quality = fallbackQuality(fullContent, analysis);
 
   const diagram = normalizeMermaid(quality.mermaid, analysis);
   emit({ type: "quality", quality });
@@ -719,7 +875,9 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   stageEnd(
     "quality",
     qualityStart,
-    `综合 ${Math.round(quality.dimensions.reduce((sum, item) => sum + item.score, 0) / quality.dimensions.length)} 分`
+    revision?.applied
+      ? `初稿 ${revision.beforeScore} 分 → 自修订后 ${revision.afterScore} 分`
+      : `综合 ${averageQualityScore(quality)} 分`
   );
 
   // 汇总本次运行的供应商与切换次数
@@ -757,6 +915,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     fallbacks: fallbackCount,
     attempts: allAttempts,
     decision,
+    revision,
   };
 
   emit({ type: "done", data: publicResult });

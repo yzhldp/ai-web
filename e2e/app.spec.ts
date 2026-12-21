@@ -119,6 +119,10 @@ test.describe.configure({ mode: "serial" });
 test("测试账号可以登录并进入首页", async ({ page }) => {
   await login(page);
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
+  // 首页展示「方案执行工作区」入口
+  await expect(
+    page.locator("#execution").getByRole("link", { name: /进入方案执行工作区/ })
+  ).toBeVisible();
 });
 
 test("支持明暗主题与中英文切换", async ({ page }) => {
@@ -328,7 +332,7 @@ test("生成的方案会保存并可在详情页查看", async ({ page }) => {
   await expect(page.getByText("引用校验", { exact: false }).first()).toBeVisible();
 });
 
-test("个人主页可载入已保存方案继续迭代", async ({ page }) => {
+test("个人主页载入历史方案继续迭代并完成执行工作区打卡", async ({ page }) => {
   await login(page);
   await generatePlan(page);
 
@@ -397,4 +401,59 @@ test("个人主页可载入已保存方案继续迭代", async ({ page }) => {
       { timeout: 15_000 }
     )
     .toBe(true);
+
+  // 进入关联方案的执行工作区
+  await page.goto(`/execution?plan=${planId}`);
+  await expect(
+    page.getByRole("heading", { name: "方案执行工作区" })
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "创建执行工作区", exact: true })
+    .click();
+  await expect(page.getByText("还没有执行任务")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // AI 拆解任务（无真实模型时自动降级为按方案结构生成）
+  await page.getByRole("button", { name: "AI 拆解任务" }).click();
+  await expect(
+    page.getByRole("button", { name: "打卡提交" }).first()
+  ).toBeVisible({ timeout: 15_000 });
+
+  // 打卡提交并由检验引擎给出评分
+  await page.getByRole("button", { name: "打卡提交" }).first().click();
+  await page
+    .getByLabel("执行成果说明")
+    .fill("已完成报名表单开发并通过测试，支持 3 种字段配置与名单导出，测试截图见文档链接。");
+  await page.getByLabel("成果链接").fill("https://example.com/result");
+  await page.getByRole("button", { name: "提交打卡并检验" }).click();
+  await expect(page.getByText("得分", { exact: false }).first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(
+    page.getByText("本地规则校验", { exact: true }).first()
+  ).toBeVisible();
+
+  // 工作区资料库添加学习资料与链接
+  await page.getByRole("tab", { name: /工作区资料库/ }).click();
+  await page.getByLabel("资料标题").fill("E2E 学习资料");
+  await page.getByLabel("资料链接").fill("https://example.com/guide");
+  await page
+    .getByLabel("资料说明或学习笔记")
+    .fill("执行任务所需的学习资料与参考资源");
+  await page.getByRole("button", { name: "保存到资料库" }).click();
+  await expect(page.getByText("E2E 学习资料")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("link", { name: /打开链接/ }).first()
+  ).toHaveAttribute("href", "https://example.com/guide");
+
+  // 刷新后任务打卡与资料仍然保留
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "更新打卡" }).first()
+  ).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: /工作区资料库/ }).click();
+  await expect(page.getByText("E2E 学习资料")).toBeVisible();
 });

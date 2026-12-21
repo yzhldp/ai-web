@@ -12,6 +12,10 @@ import {
   CheckCircle2,
   Circle,
   ClipboardCheck,
+  ExternalLink,
+  FileText,
+  Globe,
+  Image as ImageIcon,
   ListChecks,
   Loader2,
   Plus,
@@ -28,6 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/components/language-provider";
 import { ExecutionMaterialLibrary } from "@/components/execution-material-library";
 import { deriveWorkspaceTitle } from "@/lib/execution/tasks";
+import { getBuiltInMaterial } from "@/lib/execution/library";
 import type {
   ExecutionCheckinView,
   ExecutionTaskStatus,
@@ -96,6 +101,12 @@ function formatDateTime(value: string, locale: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function TaskMaterialIcon({ kind }: { kind: string }) {
+  if (kind === "image") return <ImageIcon className="h-3 w-3 shrink-0" />;
+  if (kind === "link") return <Globe className="h-3 w-3 shrink-0" />;
+  return <FileText className="h-3 w-3 shrink-0" />;
 }
 
 /**
@@ -419,6 +430,39 @@ export function ExecutionWorkspace({ initialPlanId }: { initialPlanId?: string }
     setCheckinTaskId(task.id);
     setCheckinNote("");
     setCheckinUrl("");
+  }
+
+  function resolveTaskMaterials(task: ExecutionTaskView) {
+    const resolved: {
+      key: string;
+      title: string;
+      href: string | null;
+      kind: string;
+    }[] = [];
+    for (const ref of task.materialRefs) {
+      if (ref.source === "builtin") {
+        const material = getBuiltInMaterial(ref.id);
+        if (material) {
+          resolved.push({
+            key: `builtin:${material.id}`,
+            title: material.title,
+            href: material.url,
+            kind: material.kind,
+          });
+        }
+      } else {
+        const material = workspace?.materials.find((item) => item.id === ref.id);
+        if (material) {
+          resolved.push({
+            key: `material:${material.id}`,
+            title: material.title,
+            href: material.file?.url ?? material.url ?? null,
+            kind: material.file?.kind ?? "link",
+          });
+        }
+      }
+    }
+    return resolved;
   }
 
   async function handleCheckin(task: ExecutionTaskView) {
@@ -914,6 +958,7 @@ export function ExecutionWorkspace({ initialPlanId }: { initialPlanId?: string }
                           const meta = STATUS_META[task.status];
                           const StatusIcon = meta.icon;
                           const latest = task.latestCheckin;
+                          const taskMaterials = resolveTaskMaterials(task);
                           return (
                             <article
                               key={task.id}
@@ -943,6 +988,75 @@ export function ExecutionWorkspace({ initialPlanId }: { initialPlanId?: string }
                                     <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
                                       {task.description}
                                     </p>
+                                  )}
+
+                                  {(task.tutorial || task.steps.length > 0 || taskMaterials.length > 0) && (
+                                    <div className="mt-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                          <BookOpen className="h-3.5 w-3.5" />
+                                          {t("任务教程与配套资料")}
+                                        </p>
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {t("按步骤执行并查阅对应资料")}
+                                        </span>
+                                      </div>
+
+                                      {task.tutorial && (
+                                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
+                                          {task.tutorial}
+                                        </p>
+                                      )}
+
+                                      {task.steps.length > 0 && (
+                                        <ol className="mt-2.5 space-y-1.5">
+                                          {task.steps.map((step, index) => (
+                                            <li
+                                              key={`${task.id}-step-${index}`}
+                                              className="flex items-start gap-2 text-xs leading-relaxed"
+                                            >
+                                              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                                {index + 1}
+                                              </span>
+                                              <span>{step}</span>
+                                            </li>
+                                          ))}
+                                        </ol>
+                                      )}
+
+                                      {taskMaterials.length > 0 && (
+                                        <div className="mt-2.5">
+                                          <p className="text-[11px] font-semibold text-muted-foreground">
+                                            {t("配套资料")}
+                                          </p>
+                                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                            {taskMaterials.map((material) =>
+                                              material.href ? (
+                                                <a
+                                                  key={material.key}
+                                                  href={material.href}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 rounded-full border border-sky-500/25 bg-background/80 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition-colors hover:border-sky-500/50 hover:bg-sky-500/10 dark:text-sky-300"
+                                                >
+                                                  <TaskMaterialIcon kind={material.kind} />
+                                                  {material.title}
+                                                  <ExternalLink className="h-2.5 w-2.5" />
+                                                </a>
+                                              ) : (
+                                                <span
+                                                  key={material.key}
+                                                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground"
+                                                >
+                                                  <TaskMaterialIcon kind={material.kind} />
+                                                  {material.title}
+                                                </span>
+                                              )
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
                                   )}
 
                                   {latest && (

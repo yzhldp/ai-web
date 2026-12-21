@@ -2,13 +2,20 @@ import { generateTextWithFailover } from "@/lib/ai/failover";
 import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { writeAudit } from "@/lib/audit";
 import { maskPII } from "@/lib/safety";
-import type { ExecutionVerifyReport, GeneratedExecutionTask } from "./shared";
+import type {
+  ExecutionVerifyReport,
+  PreparedExecutionTask,
+} from "./shared";
 import {
   buildTaskGenerationPrompt,
   fallbackTasksFromPlan,
   parseGeneratedTasks,
   type ExecutionPlanContext,
 } from "./tasks";
+import {
+  enrichExecutionTasks,
+  type MatchableWorkspaceMaterial,
+} from "./library";
 import {
   buildVerifyPrompts,
   localVerifyTask,
@@ -17,7 +24,7 @@ import {
 } from "./verify";
 
 export interface TaskGenerationOutcome {
-  tasks: GeneratedExecutionTask[];
+  tasks: PreparedExecutionTask[];
   source: "ai" | "local";
   warning?: string;
 }
@@ -30,10 +37,14 @@ export interface TaskVerificationOutcome {
   warning?: string;
 }
 
-/** 调用用户可用模型拆解方案任务；失败或无模型时降级为本地提取 */
+/**
+ * 调用用户可用模型拆解方案任务，并为每个任务补齐教程、步骤与匹配的资料。
+ * 未配置模型或调用失败时，降级为按方案 Markdown 结构提取任务。
+ */
 export async function generateTasksForUser(
   userId: string,
-  plan: ExecutionPlanContext
+  plan: ExecutionPlanContext,
+  workspaceMaterials: MatchableWorkspaceMaterial[] = []
 ): Promise<TaskGenerationOutcome> {
   try {
     const providers = await resolveProvidersForUser(userId);
@@ -63,11 +74,14 @@ export async function generateTasksForUser(
       fallbacks: result.attempts.filter((item) => !item.ok).length,
       preview: maskPII(plan.painPoint || plan.demand || plan.content.slice(0, 80)).slice(0, 120),
     });
-    return { tasks, source: "ai" };
+    return {
+      tasks: enrichExecutionTasks(tasks, workspaceMaterials),
+      source: "ai",
+    };
   } catch (error) {
     console.warn("[execution] AI 拆解任务失败，降级为本地规则:", error);
     return {
-      tasks: fallbackTasksFromPlan(plan),
+      tasks: enrichExecutionTasks(fallbackTasksFromPlan(plan), workspaceMaterials),
       source: "local",
       warning: "AI 拆解暂不可用，已按方案结构生成基础任务，可手动添加或稍后重试。",
     };

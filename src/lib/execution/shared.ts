@@ -3,11 +3,26 @@
 export type ExecutionTaskStatus = "todo" | "completed" | "needs_work";
 export type ExecutionMaterialCategory = "learning" | "resource";
 export type VerificationSource = "ai" | "local";
+export type BuiltInMaterialKind = "image" | "pdf" | "doc" | "link";
+
+export interface TaskMaterialRef {
+  source: "builtin" | "material";
+  id: string;
+}
 
 export interface GeneratedExecutionTask {
   title: string;
   description: string;
   phase: string;
+  tutorial?: string;
+  steps?: string[];
+  builtinMaterialIds?: string[];
+}
+
+export interface PreparedExecutionTask extends GeneratedExecutionTask {
+  tutorial: string;
+  steps: string[];
+  materialRefs: TaskMaterialRef[];
 }
 
 export interface ExecutionVerifyReport {
@@ -38,11 +53,23 @@ export interface ExecutionTaskView {
   title: string;
   description: string;
   phase: string;
+  tutorial: string;
+  steps: string[];
+  materialRefs: TaskMaterialRef[];
   sortOrder: number;
   status: ExecutionTaskStatus;
   createdAt: string;
   updatedAt: string;
   latestCheckin: ExecutionCheckinView | null;
+}
+
+export interface ExecutionMaterialFile {
+  resourceId: string;
+  kind: string;
+  mimeType: string;
+  fileName: string;
+  size: number;
+  url: string;
 }
 
 export interface ExecutionMaterialView {
@@ -51,6 +78,7 @@ export interface ExecutionMaterialView {
   category: ExecutionMaterialCategory;
   url: string | null;
   content: string;
+  file: ExecutionMaterialFile | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -121,6 +149,32 @@ export function parseStringArray(raw: string | null | undefined): string[] {
       .map((item) => item.trim())
       .filter(Boolean)
       .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+/** 安全解析任务关联资料引用 JSON */
+export function parseMaterialRefs(raw: string | null | undefined): TaskMaterialRef[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const refs: TaskMaterialRef[] = [];
+    const seen = new Set<string>();
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const source = record.source === "material" ? "material" : record.source === "builtin" ? "builtin" : null;
+      const id = typeof record.id === "string" ? record.id.trim() : "";
+      if (!source || !id) continue;
+      const key = `${source}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ source, id });
+      if (refs.length >= 8) break;
+    }
+    return refs;
   } catch {
     return [];
   }

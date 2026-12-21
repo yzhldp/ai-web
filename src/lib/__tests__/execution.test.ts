@@ -1,9 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   deriveWorkspaceTitle,
   fallbackTasksFromPlan,
   parseGeneratedTasks,
 } from "@/lib/execution/tasks";
+import {
+  BUILT_IN_MATERIALS,
+  enrichExecutionTask,
+  getBuiltInMaterial,
+  matchBuiltInMaterials,
+} from "@/lib/execution/library";
 import {
   localVerifyTask,
   parseVerifyResult,
@@ -43,15 +51,18 @@ describe("execution task helpers", () => {
     expect(deriveWorkspaceTitle({ ...PLAN, painPoint: "", demand: "", idea: "", content: "# 我的方案\n内容" })).toBe("我的方案");
   });
 
-  it("解析模型返回的任务 JSON（对象与数组、代码围栏）", () => {
+  it("解析模型返回的任务 JSON（对象与数组、代码围栏、教程与资料 ID）", () => {
     const fromObject = parseGeneratedTasks(
-      '```json\n{"tasks":[{"title":"搭建原型","description":"完成首页原型","phase":"第一周"},{"title":"搭建原型","description":"重复项"}]}\n```'
+      '```json\n{"tasks":[{"title":"搭建原型","description":"完成首页原型","phase":"第一周","tutorial":"先画流程图再搭建页面","steps":["拆解页面","完成实现"],"builtinMaterialIds":["doc-prd","not-exist"]},{"title":"搭建原型","description":"重复项"}]}\n```'
     );
     expect(fromObject).toHaveLength(1);
     expect(fromObject[0]).toEqual({
       title: "搭建原型",
       description: "完成首页原型",
       phase: "第一周",
+      tutorial: "先画流程图再搭建页面",
+      steps: ["拆解页面", "完成实现"],
+      builtinMaterialIds: ["doc-prd"],
     });
 
     const fromArray = parseGeneratedTasks(
@@ -67,6 +78,87 @@ describe("execution task helpers", () => {
     expect(tasks.some((task) => task.title.includes("在线报名表单"))).toBe(true);
     expect(tasks.some((task) => task.title.includes("第一周"))).toBe(true);
     expect(tasks.every((task) => task.title.length > 0)).toBe(true);
+  });
+});
+
+describe("built-in execution library", () => {
+  it("内置资料覆盖图片、PDF、文档与网页链接且静态资源存在", () => {
+    const kinds = new Set(BUILT_IN_MATERIALS.map((item) => item.kind));
+    expect(kinds.has("image")).toBe(true);
+    expect(kinds.has("pdf")).toBe(true);
+    expect(kinds.has("doc")).toBe(true);
+    expect(kinds.has("link")).toBe(true);
+    expect(BUILT_IN_MATERIALS.length).toBeGreaterThanOrEqual(12);
+
+    for (const item of BUILT_IN_MATERIALS) {
+      expect(item.title.length).toBeGreaterThan(0);
+      expect(item.keywords.length).toBeGreaterThan(0);
+      if (item.url.startsWith("/")) {
+        const filePath = path.join(process.cwd(), "public", item.url.replace(/^\//, ""));
+        expect(fs.existsSync(filePath)).toBe(true);
+      } else {
+        expect(isSafeHttpUrl(item.url)).toBe(true);
+      }
+    }
+    expect(getBuiltInMaterial("pdf-execution-checklist")?.kind).toBe("pdf");
+    expect(getBuiltInMaterial("missing")).toBeUndefined();
+  });
+
+  it("按任务内容检索并匹配对应的内置资料", () => {
+    const launch = matchBuiltInMaterials({ title: "整理交付说明与上线检查清单" });
+    expect(launch.map((item) => item.id)).toContain("doc-launch-checklist");
+
+    const business = matchBuiltInMaterials({ title: "梳理商业模式与推广计划" });
+    expect(
+      business.some((item) =>
+        ["doc-business-model", "img-growth-funnel", "link-yc"].includes(item.id)
+      )
+    ).toBe(true);
+
+    const fallback = matchBuiltInMaterials({ title: "自定义随机任务xyz" });
+    expect(fallback.length).toBeGreaterThan(0);
+  });
+
+  it("为任务补齐教程、步骤并合并 AI 选择、检索结果与用户资料", () => {
+    const enriched = enrichExecutionTask(
+      {
+        title: "开展用户访谈与需求确认",
+        description: "完成 5 位目标用户访谈",
+        phase: "需求调研",
+        tutorial: "AI 生成的专属教程",
+        steps: ["准备提纲", "完成访谈"],
+        builtinMaterialIds: ["doc-user-interview", "invalid-id"],
+      },
+      [
+        {
+          id: "mat-1",
+          title: "用户访谈记录模板",
+          content: "用于记录用户访谈结果",
+        },
+        { id: "mat-2", title: "无关财务表格", content: "报销记录" },
+      ]
+    );
+    expect(enriched.tutorial).toBe("AI 生成的专属教程");
+    expect(enriched.steps).toEqual(["准备提纲", "完成访谈"]);
+    expect(enriched.materialRefs).toContainEqual({
+      source: "builtin",
+      id: "doc-user-interview",
+    });
+    expect(enriched.materialRefs.some((ref) => ref.id === "invalid-id")).toBe(false);
+    expect(enriched.materialRefs).toContainEqual({
+      source: "material",
+      id: "mat-1",
+    });
+    expect(enriched.materialRefs.some((ref) => ref.id === "mat-2")).toBe(false);
+
+    const fallback = enrichExecutionTask({
+      title: "实现报名表单",
+      description: "",
+      phase: "开发实现",
+    });
+    expect(fallback.tutorial.length).toBeGreaterThan(20);
+    expect(fallback.steps.length).toBeGreaterThanOrEqual(4);
+    expect(fallback.materialRefs.length).toBeGreaterThan(0);
   });
 });
 

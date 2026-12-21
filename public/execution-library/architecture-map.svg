@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eff6ff"/>
+      <stop offset="100%" stop-color="#ecfeff"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="500" rx="28" fill="url(#bg)"/>
+  <g opacity="0.35" stroke="#93c5fd" stroke-width="1">
+    <path d="M0 100H800M0 200H800M0 300H800M0 400H800M200 0V500M400 0V500M600 0V500"/>
+  </g>
+  <rect x="40" y="34" width="330" height="52" rx="14" fill="url(#head)"/>
+  <text x="64" y="67" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" fill="#ffffff">系统架构与技术选型图</text>
+  <text x="44" y="116" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="14" fill="#475569">先用模块边界拆分系统，再按团队规模、交付周期与运维成本确定技术栈。</text>
+
+  <g filter="url(#shadow)" font-family="Noto Sans SC, Microsoft YaHei, sans-serif">
+    <rect x="52" y="156" width="150" height="76" rx="16" fill="#ffffff" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="127" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#1d4ed8">前端 / 交互层</text>
+    <text x="127" y="212" text-anchor="middle" font-size="12" fill="#64748b">页面 · 表单 · 状态</text>
+
+    <rect x="244" y="156" width="150" height="76" rx="16" fill="#ffffff" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="319" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#1d4ed8">API / 编排层</text>
+    <text x="319" y="212" text-anchor="middle" font-size="12" fill="#64748b">鉴权 · 校验 · 限流</text>
+
+    <rect x="436" y="156" width="150" height="76" rx="16" fill="#ffffff" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="511" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#1d4ed8">业务 / Agent 层</text>
+    <text x="511" y="212" text-anchor="middle" font-size="12" fill="#64748b">核心逻辑 · AI 调用</text>
+
+    <rect x="628" y="156" width="122" height="76" rx="16" fill="#ffffff" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="689" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#1d4ed8">数据层</text>
+    <text x="689" y="212" text-anchor="middle" font-size="12" fill="#64748b">数据库 · 文件</text>
+  </g>
+
+  <g stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round">
+    <path d="M202 194H244" marker-end="url(#arrow)"/>
+    <path d="M394 194H436"/>
+    <path d="M586 194H628"/>
+  </g>
+  <polygon points="244,188 254,194 244,200" fill="#38bdf8"/>
+  <polygon points="436,188 446,194 436,200" fill="#38bdf8"/>
+  <polygon points="628,188 638,194 628,200" fill="#38bdf8"/>
+
+  <rect x="52" y="274" width="698" height="176" rx="18" fill="#ffffff" fill-opacity="0.86" stroke="#bae6fd" stroke-width="2"/>
+  <text x="76" y="310" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700" fill="#0f172a">技术选型四步检查</text>
+  <g font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="13" fill="#334155">
+    <circle cx="86" cy="344" r="9" fill="#dbeafe"/><text x="82" y="348" font-size="11" font-weight="700" fill="#1d4ed8">1</text>
+    <text x="106" y="349">需求匹配：语言、框架与数据库是否覆盖核心场景？</text>
+    <circle cx="86" cy="379" r="9" fill="#dbeafe"/><text x="82" y="383" font-size="11" font-weight="700" fill="#1d4ed8">2</text>
+    <text x="106" y="384">团队熟悉度：团队能否在一周内完成最小可用版本？</text>
+    <circle cx="86" cy="414" r="9" fill="#dbeafe"/><text x="82" y="418" font-size="11" font-weight="700" fill="#1d4ed8">3</text>
+    <text x="106" y="419">部署与成本：是否支持低成本部署、监控与后续扩展？</text>
+    <circle cx="86" cy="449" r="9" fill="#dbeafe"/><text x="82" y="453" font-size="11" font-weight="700" fill="#1d4ed8">4</text>
+    <text x="106" y="454">风险替代：关键依赖不可用时，是否有降级或替代方案？</text>
+  </g>
+  <text x="748" y="474" text-anchor="end" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="11" fill="#94a3b8">方案执行工作区 · 内置资料</text>
+</svg>

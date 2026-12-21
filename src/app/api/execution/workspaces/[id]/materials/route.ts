@@ -30,7 +30,24 @@ export async function GET(
     where: { workspaceId: workspace.id },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ items: materials.map(serializeMaterial) });
+  const resourceIds = materials
+    .map((material) => material.resourceId)
+    .filter((resourceId): resourceId is string => Boolean(resourceId));
+  const resources = resourceIds.length
+    ? await prisma.resource.findMany({
+        where: { id: { in: resourceIds }, userId: user.id },
+        select: { id: true, kind: true, mimeType: true, fileName: true, size: true },
+      })
+    : [];
+  const resourceMap = new Map(resources.map((resource) => [resource.id, resource]));
+  return NextResponse.json({
+    items: materials.map((material) =>
+      serializeMaterial(
+        material,
+        material.resourceId ? resourceMap.get(material.resourceId) : undefined
+      )
+    ),
+  });
 }
 
 /** POST /api/execution/workspaces/[id]/materials —— 新增学习资料或参考资源 */

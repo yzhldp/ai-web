@@ -38,6 +38,7 @@ export async function POST(
           content: true,
         },
       },
+      materials: { select: { id: true, title: true, content: true, category: true } },
       _count: { select: { tasks: true } },
     },
   });
@@ -60,13 +61,17 @@ export async function POST(
   }
 
   try {
-    const outcome = await generateTasksForUser(user.id, {
-      mode: workspace.plan.mode,
-      painPoint: workspace.plan.painPoint,
-      demand: workspace.plan.demand,
-      idea: workspace.plan.idea,
-      content: workspace.plan.content,
-    });
+    const outcome = await generateTasksForUser(
+      user.id,
+      {
+        mode: workspace.plan.mode,
+        painPoint: workspace.plan.painPoint,
+        demand: workspace.plan.demand,
+        idea: workspace.plan.idea,
+        content: workspace.plan.content,
+      },
+      workspace.materials
+    );
 
     if (parsed.data.replace && workspace._count.tasks > 0) {
       await prisma.executionTask.deleteMany({ where: { workspaceId: workspace.id } });
@@ -81,6 +86,9 @@ export async function POST(
             title: task.title,
             description: task.description,
             phase: task.phase,
+            tutorial: task.tutorial,
+            steps: JSON.stringify(task.steps),
+            materialRefs: JSON.stringify(task.materialRefs),
             sortOrder: index,
           })),
         },

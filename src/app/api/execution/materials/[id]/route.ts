@@ -105,6 +105,15 @@ export async function DELETE(
     return NextResponse.json({ error: "无权限操作" }, { status: 403 });
   }
 
-  await prisma.executionMaterial.delete({ where: { id: material.id } });
+  await prisma.$transaction([
+    prisma.executionMaterial.delete({ where: { id: material.id } }),
+    ...(material.resourceId
+      ? [
+          prisma.resource.deleteMany({
+            where: { id: material.resourceId, userId: user.id },
+          }),
+        ]
+      : []),
+  ]);
   return NextResponse.json({ success: true });
 }

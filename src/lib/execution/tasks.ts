@@ -2,6 +2,7 @@ import {
   truncateText,
   type GeneratedExecutionTask,
 } from "./shared";
+import { BUILT_IN_MATERIALS, getBuiltInMaterial } from "./library";
 
 export interface ExecutionPlanContext {
   mode: string;
@@ -30,14 +31,25 @@ export function buildTaskGenerationPrompt(plan: ExecutionPlanContext): {
   system: string;
   prompt: string;
 } {
-  const system = `你是一位项目执行教练，负责把已经生成的项目方案拆解成可逐项打卡验收的执行任务。
+  const materialCatalog = BUILT_IN_MATERIALS.map(
+    (item) =>
+      `- ${item.id}｜${item.title}｜${item.description}｜关键词：${item.keywords.join("、")}`
+  ).join("\n");
+
+  const system = `你是一位项目执行教练，负责把已经生成的项目方案拆解成可逐项打卡验收的执行任务，并为每个任务编写详细教程与步骤、匹配内置资料。
 请严格输出 JSON 对象，不要输出任何解释文字或 Markdown 围栏，格式如下：
-{"tasks":[{"title":"任务标题","description":"具体交付物与验收要点","phase":"所属阶段或模块"}]}
+{"tasks":[{"title":"任务标题","description":"具体交付物与验收要点","phase":"所属阶段或模块","tutorial":"详细教程说明（80-200字）","steps":["步骤1","步骤2","步骤3"],"builtinMaterialIds":["资料ID"]}]}
 要求：
 1. 生成 5-8 个任务，按执行顺序排列，标题使用动词开头、不超过 30 字；
 2. description 写明可验证的产出物或完成标准，不超过 120 字；
 3. phase 使用方案中的阶段、模块或时间节点名称；
-4. 任务必须紧扣方案内容，不要编造方案之外的无关需求。`;
+4. tutorial 写清本任务怎么做、关键注意事项和验收要点，80-200 字；
+5. steps 给出 3-5 条按顺序执行的具体步骤，每条不超过 60 字；
+6. builtinMaterialIds 从下方「可用内置资料」中选择 1-3 个最匹配的 id；只能使用列表中的 id，没有合适资料时可留空；
+7. 任务必须紧扣方案内容，不要编造方案之外的无关需求。
+
+可用内置资料：
+${materialCatalog}`;
 
   const prompt = `方案模式：${plan.mode === "business" ? "创业创新" : "工具创新"}
 痛点描述：${plan.painPoint || "未填写"}
@@ -100,7 +112,30 @@ export function parseGeneratedTasks(text: string): GeneratedExecutionTask[] {
     const description =
       typeof record.description === "string" ? truncateText(record.description, 500) : "";
     const phase = typeof record.phase === "string" ? truncateText(record.phase, 40) : "";
-    tasks.push({ title, description, phase });
+    const tutorial =
+      typeof record.tutorial === "string" ? truncateText(record.tutorial, 700) : "";
+    const steps = Array.isArray(record.steps)
+      ? record.steps
+          .filter((step): step is string => typeof step === "string")
+          .map((step) => truncateText(step, 180))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [];
+    const builtinMaterialIds = Array.isArray(record.builtinMaterialIds)
+      ? record.builtinMaterialIds
+          .filter((id): id is string => typeof id === "string")
+          .map((id) => id.trim())
+          .filter((id) => Boolean(getBuiltInMaterial(id)))
+          .slice(0, 3)
+      : [];
+    tasks.push({
+      title,
+      description,
+      phase,
+      ...(tutorial ? { tutorial } : {}),
+      ...(steps.length ? { steps } : {}),
+      ...(builtinMaterialIds.length ? { builtinMaterialIds } : {}),
+    });
     if (tasks.length >= 8) break;
   }
   return tasks;

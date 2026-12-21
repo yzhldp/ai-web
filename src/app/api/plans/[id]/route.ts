@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatZodError, planUpdateSchema } from "@/lib/validation";
 import { canAccessPlan } from "@/lib/plan-access";
+import { canMentorViewPlan } from "@/lib/course/access";
 import { rateLimit } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/security/request";
 
@@ -36,9 +37,12 @@ export async function GET(
   if (!plan) {
     return NextResponse.json({ error: "方案不存在" }, { status: 404 });
   }
-  // 私有方案仅作者可读；公开方案允许其他登录用户浏览与评论
+  // 私有方案仅作者可读；公开方案允许其他登录用户浏览；课程导师可查看成员方案
   if (!canAccessPlan(plan, user.id)) {
-    return NextResponse.json({ error: "无权限查看该方案" }, { status: 403 });
+    const isMentor = await canMentorViewPlan(user.id, plan.userId);
+    if (!isMentor) {
+      return NextResponse.json({ error: "无权限查看该方案" }, { status: 403 });
+    }
   }
 
   return NextResponse.json({ plan });
@@ -95,6 +99,7 @@ export async function PATCH(
     sources,
     quality,
     diagram,
+    imageInsight,
     visibility,
   } = parsed.data;
 
@@ -121,6 +126,7 @@ export async function PATCH(
         ...(sources !== undefined ? { sources } : {}),
         ...(quality !== undefined ? { quality } : {}),
         ...(diagram !== undefined ? { diagram } : {}),
+        ...(imageInsight !== undefined ? { imageInsight } : {}),
         ...(visibility !== undefined ? { visibility } : {}),
       },
       select: {

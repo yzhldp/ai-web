@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ import {
   Camera,
   Loader2,
   Sparkles,
+  GraduationCap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
@@ -36,12 +38,19 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Markdown } from "@/components/markdown";
 import { AuditPanel } from "@/components/audit-panel";
 import { ExportButtons } from "@/components/export-buttons";
 import { TrustBadge, TrustPanel } from "@/components/trust-panel";
 import { computeTrustReport } from "@/lib/trust";
 import type { QualityReport, SourceRef } from "@/lib/agent/types";
+
+const Markdown = dynamic(
+  () => import("@/components/markdown").then((mod) => mod.Markdown),
+  {
+    ssr: false,
+    loading: () => <div className="h-24 animate-pulse rounded-lg bg-muted/40" />,
+  }
+);
 
 interface UserInfo {
   id: string;
@@ -668,13 +677,22 @@ export function ProfileView({ initialUser }: { initialUser: UserInfo }) {
           {t("账号：")}
           {user.username}
         </p>
-        <Link
-          href={`/users/${user.id}`}
-          className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline"
-        >
-          <ExternalLink className="h-4 w-4" />
-          {t("查看我的公开主页")}
-        </Link>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link
+            href={`/users/${user.id}`}
+            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+          >
+            <ExternalLink className="h-4 w-4" />
+            {t("查看我的公开主页")}
+          </Link>
+          <Link
+            href="/courses"
+            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+          >
+            <GraduationCap className="h-4 w-4" />
+            {t("课程与导师空间")}
+          </Link>
+        </div>
       </div>
 
       {/* 方案 Tab 分区 */}

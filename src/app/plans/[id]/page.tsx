@@ -10,11 +10,14 @@ import { SourceList } from "@/components/source-list";
 import { ExportButtons } from "@/components/export-buttons";
 import { TrustPanel } from "@/components/trust-panel";
 import { CommentSection } from "@/components/comment-section";
+import { MultimodalInsightCard } from "@/components/multimodal-insight";
 import { PageBackdrop } from "@/components/tech-backdrop";
 import type { QualityReport, SourceRef } from "@/lib/agent/types";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canAccessPlan, isPlanOwner } from "@/lib/plan-access";
+import { canMentorViewPlan } from "@/lib/course/access";
+import { parseStoredMultimodalInsight } from "@/lib/multimodal/insight";
 import { getServerI18n } from "@/lib/i18n-server";
 
 /** 安全解析数据库中的 JSON 字符串 */
@@ -53,12 +56,17 @@ export default async function PlanDetailPage({
   if (!plan) {
     notFound();
   }
-  // 私有方案仅作者可查看；公开方案允许其他登录用户浏览
+  // 私有方案仅作者可查看；公开方案允许其他登录用户浏览；课程导师可查看成员方案
+  const isOwner = isPlanOwner(plan, viewer.id);
+  let isMentor = false;
   if (!canAccessPlan(plan, viewer.id)) {
-    notFound();
+    isMentor = await canMentorViewPlan(viewer.id, plan.userId);
+    if (!isMentor) notFound();
+  } else if (!isOwner) {
+    isMentor = await canMentorViewPlan(viewer.id, plan.userId);
   }
 
-  const isOwner = isPlanOwner(plan, viewer.id);
+  const multimodalInsight = parseStoredMultimodalInsight(plan.imageInsight);
   const authorName = plan.user.nickname || plan.user.username;
   const isPublic = plan.visibility === "public";
   const isTool = plan.mode === "tool";
@@ -71,13 +79,21 @@ export default async function PlanDetailPage({
       <Navbar />
       <main className="relative mx-auto max-w-4xl px-4 pb-16 pt-32 lg:pt-24">
         <Link
-          href={isOwner ? "/profile" : `/users/${plan.user.id}`}
+          href={
+            isOwner
+              ? "/profile"
+              : isMentor
+                ? "/courses"
+                : `/users/${plan.user.id}`
+          }
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
           {isOwner
             ? t("返回个人主页")
-            : t("返回 {name} 的主页", { name: authorName })}
+            : isMentor
+              ? t("返回课程空间")
+              : t("返回 {name} 的主页", { name: authorName })}
         </Link>
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -169,6 +185,10 @@ export default async function PlanDetailPage({
           sourcesHref="#sources"
           className="mb-6"
         />
+
+        {multimodalInsight && (
+          <MultimodalInsightCard insight={multimodalInsight} className="mb-6" />
+        )}
 
         <div className="rounded-2xl border bg-card p-6">
           <Markdown content={plan.content} sources={sources} />

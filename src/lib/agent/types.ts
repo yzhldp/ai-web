@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ProviderAttempt } from "@/lib/ai/failover";
+import type { MultimodalInsight } from "@/lib/multimodal/insight";
 
 /** 需求解析阶段的结构化输出 */
 export const analysisSchema = z.object({
@@ -128,6 +129,8 @@ export interface AgentResult {
   quality: QualityReport | null;
   diagram: string;
   imageInsight: string | null;
+  /** 结构化多模态理解结果（OCR / 组件 / 流程 / 建议） */
+  imageAnalysis?: MultimodalInsight | null;
   deep: boolean;
   usage: AgentUsage;
   latencyMs: number;
@@ -154,6 +157,7 @@ export type AgentEvent =
       durationMs?: number;
     }
   | { type: "analysis"; analysis: PlanAnalysis }
+  | { type: "image"; insight: MultimodalInsight }
   | { type: "sources"; sources: SourceRef[] }
   | { type: "tool"; name: string; status: "call" | "result"; args?: unknown; summary?: string }
   | { type: "token"; delta: string }
@@ -176,6 +180,7 @@ export interface InitialPlanData {
   sources: string | null;
   quality: string | null;
   diagram: string | null;
+  imageInsight?: string | null;
 }
 
 export interface AgentPublicResult {
@@ -186,6 +191,7 @@ export interface AgentPublicResult {
   quality: QualityReport | null;
   diagram: string;
   imageInsight: string | null;
+  imageAnalysis?: MultimodalInsight | null;
   deep: boolean;
   usage: AgentUsage;
   latencyMs: number;

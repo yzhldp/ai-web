@@ -6,13 +6,17 @@
  * 任一阶段失败均有降级路径，只有「方案生成」失败才会中断。
  */
 
-import { generateText, jsonSchema, tool as aiTool, type ToolSet } from "ai";
-import { getVisionModel, hasVisionModel } from "@/lib/ai";
+import { jsonSchema, tool as aiTool, type ToolSet } from "ai";
+import { hasVisionModel } from "@/lib/ai";
+import {
+  formatMultimodalInsight,
+  type MultimodalInsight,
+} from "@/lib/multimodal/insight";
+import { analyzeImageDataUrl } from "@/lib/multimodal/vision";
 import {
   generateJSONWithFailover,
   generateTextWithFailover,
   streamTextWithFailover,
-  timeoutSignal,
   type ProviderAttempt,
 } from "@/lib/ai/failover";
 import type { ModelProvider } from "@/lib/ai/providers";
@@ -187,29 +191,6 @@ function summarizeToolResult(name: string, result: unknown): string {
     }
   }
   return JSON.stringify(result ?? "").slice(0, 300);
-}
-
-/** 多模态参考图理解 */
-async function analyzeImage(imageDataUrl: string, signal?: AbortSignal): Promise<string> {
-  const { text } = await generateText({
-    model: getVisionModel(),
-    temperature: 0.1,
-    maxRetries: 1,
-    abortSignal: timeoutSignal(30000, signal),
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "请客观描述这张参考图：如果是界面截图，说明页面布局与功能；如果是手绘草图或白板，说明其中的模块、流程与文字。只描述看到的内容，不做评价，不超过 300 字。",
-          },
-          { type: "image", image: imageDataUrl },
-        ],
-      },
-    ],
-  });
-  return text.trim().slice(0, 1200);
 }
 
 async function analyzeRequirements(
@@ -494,15 +475,27 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
       durationMs: Date.now() - started,
     });
 
-  // ===== 多模态参考图理解 =====
+  // ===== 多模态参考图理解（结构化 OCR + 组件 + 流程 + 设计建议） =====
   let imageInsight: string | null = null;
+  let imageAnalysis: MultimodalInsight | null = null;
   if (input.imageDataUrl) {
     if (hasVisionModel()) {
-      stageStart("analyze", "正在识别参考图并解析需求…");
+      stageStart("analyze", "正在识别参考图并解析界面 / 流程…");
       const imageStart = Date.now();
       try {
-        imageInsight = await analyzeImage(input.imageDataUrl, input.signal);
-        emit({ type: "stage", stage: "analyze", status: "start", label: "参考图理解", detail: imageInsight.slice(0, 120) });
+        imageAnalysis = await analyzeImageDataUrl(
+          input.imageDataUrl,
+          input.signal
+        );
+        imageInsight = formatMultimodalInsight(imageAnalysis);
+        emit({ type: "image", insight: imageAnalysis });
+        emit({
+          type: "stage",
+          stage: "analyze",
+          status: "start",
+          label: "参考图理解",
+          detail: `${imageAnalysis.summary.slice(0, 80)} · OCR ${imageAnalysis.ocrText.length} 条 · 组件 ${imageAnalysis.components.length} 个`,
+        });
       } catch (error) {
         warnings.push("参考图识别失败，已忽略图片继续生成。");
         console.warn("[agent] vision failed:", error);
@@ -906,6 +899,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     quality,
     diagram,
     imageInsight,
+    imageAnalysis,
     deep,
     usage,
     latencyMs: Date.now() - startedAt,

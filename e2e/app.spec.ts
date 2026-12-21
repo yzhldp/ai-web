@@ -116,7 +116,7 @@ async function generatePlan(page: Page) {
 
 test.describe.configure({ mode: "serial" });
 
-test("测试账号可以登录并进入首页", async ({ page }) => {
+test("测试账号可以登录并进入首页", async ({ page, request }) => {
   await login(page);
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
   // 首页展示「方案执行工作区」入口
@@ -146,6 +146,62 @@ test("测试账号可以登录并进入首页", async ({ page }) => {
   await page.goto("/evaluation");
   await expect(page.getByRole("heading", { name: "评测中心" })).toBeVisible();
   await expect(page.getByText("RAG 检索评测").first()).toBeVisible();
+
+  // 课程与导师空间：教师建课、导出过程评估报告、学生通过邀请码加入
+  await page.goto("/courses");
+  await expect(
+    page.getByRole("heading", { name: "课程与导师空间" })
+  ).toBeVisible();
+  const courseName = `E2E 创新课程 ${Date.now().toString(36).slice(-5)}`;
+  await page.getByLabel("课程名称").fill(courseName);
+  await page.getByLabel("课程简介").fill("E2E 试点班级：验证过程评估闭环");
+  await page.getByRole("button", { name: "创建课程", exact: true }).click();
+  await expect(
+    page.getByText("课程已创建，邀请码已生成", { exact: false })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { name: courseName })
+  ).toBeVisible();
+
+  const codeElement = page
+    .locator("code")
+    .filter({ hasText: /^[A-Z0-9]{6}$/ })
+    .first();
+  await expect(codeElement).toBeVisible();
+  const inviteCode = (await codeElement.textContent())?.trim() ?? "";
+  expect(inviteCode).toMatch(/^[A-Z0-9]{6}$/);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "导出过程评估报告" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toContain(".md");
+  await expect(
+    page.getByText("过程评估报告已导出", { exact: false })
+  ).toBeVisible();
+
+  // 独立会话注册新学生并通过邀请码加入课程
+  const username = `e2e${Date.now().toString(36).slice(-8)}`;
+  const registerResponse = await request.post("/api/auth/register", {
+    data: { username, password: "e2ePass1234" },
+  });
+  expect(registerResponse.ok()).toBe(true);
+  const joinResponse = await request.post("/api/courses/join", {
+    data: { inviteCode },
+  });
+  expect(joinResponse.ok()).toBe(true);
+  const joinData = (await joinResponse.json()) as {
+    joined?: boolean;
+    course?: { id?: string };
+  };
+  expect(joinData.joined).toBe(true);
+
+  // 教师刷新后可在课程详情中看到新加入成员
+  await page.reload();
+  await expect(page.getByText(courseName).first()).toBeVisible();
+  await expect(
+    page.getByText("成员 1 人", { exact: false }).first()
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("支持明暗主题与中英文切换", async ({ page }) => {
@@ -512,3 +568,4 @@ test("个人主页载入历史方案继续迭代并完成执行工作区打卡",
     page.getByRole("link", { name: /打开文件/ }).first()
   ).toHaveAttribute("href", /\/api\/resources\/.+\/file/);
 });
+

@@ -79,6 +79,7 @@ export async function POST(request: Request) {
     sources,
     quality,
     diagram,
+    imageInsight,
     hasImage,
     visibility,
   } = parsed.data;
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
         sources: sources ?? null,
         quality: quality ?? null,
         diagram: diagram ?? null,
+        imageInsight: imageInsight ?? null,
         hasImage: hasImage ?? false,
         visibility,
       },

@@ -26,6 +26,7 @@ export async function loadInitialPlan(
       sources: true,
       quality: true,
       diagram: true,
+      imageInsight: true,
     },
   });
 

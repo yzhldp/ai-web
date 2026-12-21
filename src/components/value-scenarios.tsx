@@ -112,6 +112,29 @@ export function ValueScenarios() {
         ))}
       </div>
 
+      <Link
+        href="/courses"
+        className="group mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-gradient-to-r from-indigo-50 via-card to-cyan-50 p-4 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-indigo-500/50 hover:shadow-lg hover:shadow-indigo-500/10 dark:border-indigo-500/20 dark:from-indigo-950/40 dark:via-card dark:to-cyan-950/30"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-blue-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/30">
+            <GraduationCap className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold sm:text-base">
+              {t("课程与导师空间已上线")}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              {t("教师邀请码建班，自动汇总成员方案与执行过程数据，一键导出过程评估报告。")}
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 group-hover:underline dark:text-indigo-300 sm:text-sm">
+          {t("进入课程与导师空间")}
+          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </Link>
+
       <div className="mt-8 rounded-2xl border border-white/60 bg-gradient-to-br from-slate-50 via-card to-sky-50 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:from-slate-950 dark:via-card dark:to-sky-950/30 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">

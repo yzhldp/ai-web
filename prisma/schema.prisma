@@ -32,6 +32,8 @@ model User {
   avatarFile       UserAvatar?
   executionWorkspaces ExecutionWorkspace[]
   agentRuns        AgentRun[]
+  ownedCourses     Course[] @relation("CourseOwner")
+  courseMemberships CourseMember[]
 }
 
 /// 用户头像文件（与 User 一对一，避免用户基础查询携带二进制大字段）
@@ -58,6 +60,7 @@ model ProjectPlan {
   sources    String? // RAG 检索来源与得分
   quality    String? // 方案质检报告
   diagram    String? // Mermaid 架构图源码
+  imageInsight String? // 参考图结构化理解 JSON（OCR / 组件 / 流程 / 建议）
   hasImage   Boolean  @default(false) // 是否使用了多模态参考图
   visibility String   @default("private") // 可见性：public 公开（他人可浏览与评论）/ private 私有（仅作者）
   createdAt  DateTime @default(now())
@@ -299,4 +302,35 @@ model ExecutionMaterial {
 
   @@index([workspaceId, createdAt])
   @@index([resourceId])
+}
+
+/// 课程 / 导师班级（教师创建，学生通过邀请码加入）
+model Course {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  inviteCode  String   @unique
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner   User           @relation("CourseOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members CourseMember[]
+
+  @@index([ownerId, createdAt])
+}
+
+/// 课程成员（学生通过邀请码加入，教师由 Course.ownerId 表示）
+model CourseMember {
+  id       String   @id @default(cuid())
+  courseId String
+  userId   String
+  role     String   @default("student")
+  joinedAt DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+  @@index([userId])
 }

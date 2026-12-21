@@ -2,13 +2,24 @@
  * 资源文件文本抽取与切块
  *
  * 支持 PDF、DOCX、纯文本 / Markdown / CSV / JSON 与图片。
- * 图片不做 OCR，使用标题与用户填写的描述作为可检索文本；
+ * 图片在配置视觉模型时自动 OCR 并提取组件 / 流程描述参与检索；
+ * 未配置视觉模型或识别失败时回退到标题与描述。
  * 扫描版 PDF 若抽不出文字，会回退到标题与描述。
  */
 
 import mammoth from "mammoth";
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { detectAvatarMime } from "@/lib/avatar";
+import {
+  buildImageResourceText,
+  type MultimodalInsight,
+} from "@/lib/multimodal/insight";
+import {
+  analyzeImageDataUrl,
+  hasVisionModel,
+} from "@/lib/multimodal/vision";
+
+const MAX_OCR_IMAGE_BYTES = 6 * 1024 * 1024;
 
 export type ResourceKind = "pdf" | "docx" | "text" | "image";
 
@@ -204,11 +215,48 @@ export async function extractResourceText(options: {
   }
 
   if (kind === "image") {
-    return {
-      text: normalizeText(
-        `${title}\n${description}\n图片文件：${fileName}\n（图片内容未做 OCR，检索依据为标题与描述）`
-      ),
-    };
+    const fallbackText = normalizeText(
+      `${title}\n${description}\n图片文件：${fileName}\n（图片内容未做 OCR，检索依据为标题与描述）`
+    );
+    if (!hasVisionModel()) {
+      return {
+        text: fallbackText,
+        warning: "未配置视觉模型，图片未做 OCR，检索依据为标题与描述",
+      };
+    }
+    const mimeType = detectAvatarMime(new Uint8Array(buffer));
+    if (!mimeType) {
+      return {
+        text: fallbackText,
+        warning: "图片内容无法识别，检索依据为标题与描述",
+      };
+    }
+    if (buffer.length > MAX_OCR_IMAGE_BYTES) {
+      return {
+        text: fallbackText,
+        warning: "图片较大，已跳过 OCR，检索依据为标题与描述",
+      };
+    }
+    try {
+      const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
+      const insight: MultimodalInsight = await analyzeImageDataUrl(dataUrl);
+      const text = buildImageResourceText({
+        title,
+        description,
+        fileName,
+        insight,
+      });
+      return {
+        ...clampExtracted(normalizeText(text)),
+        warning: "已通过视觉模型提取图片 OCR 与内容描述，用于检索",
+      };
+    } catch (error) {
+      console.warn("[resources] 图片 OCR 失败，回退标题与描述", error);
+      return {
+        text: fallbackText,
+        warning: "图片 OCR 失败，已使用标题与描述作为检索文本",
+      };
+    }
   }
 
   const decoded = normalizeText(buffer.toString("utf8"));

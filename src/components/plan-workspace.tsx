@@ -26,7 +26,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Markdown } from "@/components/markdown";
 import { CommentSection } from "@/components/comment-section";
 import { readSSE } from "@/lib/sse";
 import { compressImageFile } from "@/lib/image";
@@ -40,6 +39,23 @@ import { AnalysisPanel, SourceList, ToolTraceList } from "@/components/source-li
 import { QualityReportView } from "@/components/quality-report";
 import { PlanDiagram } from "@/components/plan-diagram";
 import { ApiKeyPanel } from "@/components/api-key-panel";
+import { MultimodalInsightCard } from "@/components/multimodal-insight";
+import { VoiceInputButton } from "@/components/voice-input-button";
+import {
+  formatMultimodalInsight,
+  parseStoredMultimodalInsight,
+  type MultimodalInsight,
+} from "@/lib/multimodal/insight";
+
+const Markdown = dynamic(
+  () => import("@/components/markdown").then((mod) => mod.Markdown),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-28 animate-pulse rounded-lg bg-muted/40" />
+    ),
+  }
+);
 
 const KnowledgePanel = dynamic(
   () =>
@@ -196,6 +212,12 @@ export function PlanWorkspace({
   const [attempts, setAttempts] = useState<ProviderAttemptView[]>([]);
   const [decision, setDecision] = useState<AgentDecision | null>(null);
   const [revision, setRevision] = useState<AgentRevision | null>(null);
+  const [imageInsight, setImageInsight] = useState<string | null>(
+    () => initialPlan?.imageInsight ?? null
+  );
+  const [imageAnalysis, setImageAnalysis] = useState<MultimodalInsight | null>(
+    () => parseStoredMultimodalInsight(initialPlan?.imageInsight ?? null)
+  );
 
   const [tab, setTab] = useState<TabKey>("plan");
   const [generating, setGenerating] = useState(false);
@@ -346,6 +368,9 @@ export function PlanWorkspace({
             sources: JSON.stringify(data.sources),
             quality: data.quality ? JSON.stringify(data.quality) : undefined,
             diagram: data.diagram,
+            imageInsight: data.imageAnalysis
+              ? JSON.stringify(data.imageAnalysis)
+              : data.imageInsight ?? undefined,
             hasImage: Boolean(image),
           }),
         });
@@ -387,6 +412,9 @@ export function PlanWorkspace({
           sources: JSON.stringify(data.sources),
           quality: data.quality ? JSON.stringify(data.quality) : null,
           diagram: data.diagram,
+          imageInsight: data.imageAnalysis
+            ? JSON.stringify(data.imageAnalysis)
+            : data.imageInsight ?? undefined,
         }),
       });
       const payload = (await res.json().catch(() => null)) as {
@@ -435,6 +463,10 @@ export function PlanWorkspace({
         }
         case "analysis":
           setAnalysis(event.analysis);
+          break;
+        case "image":
+          setImageAnalysis(event.insight);
+          setImageInsight(formatMultimodalInsight(event.insight));
           break;
         case "sources":
           setSources(event.sources);
@@ -494,6 +526,10 @@ export function PlanWorkspace({
           setAttempts(event.data.attempts ?? []);
           if (event.data.decision) setDecision(event.data.decision);
           if (event.data.revision) setRevision(event.data.revision);
+          if (event.data.imageAnalysis || event.data.imageInsight) {
+            setImageAnalysis(event.data.imageAnalysis ?? null);
+            setImageInsight(event.data.imageInsight ?? null);
+          }
           setProviderInfo((prev) => ({
             id: event.data.provider || prev?.id || "",
             label:
@@ -554,6 +590,8 @@ export function PlanWorkspace({
     if (!isIterate) {
       planIdRef.current = null;
       setPlanId(null);
+      setImageInsight(null);
+      setImageAnalysis(null);
     }
 
     let completed = false;
@@ -684,6 +722,8 @@ export function PlanWorkspace({
   }
 
   const hasResult = Boolean(content || analysis || sources.length || quality);
+  const parsedImageInsight =
+    imageAnalysis ?? parseStoredMultimodalInsight(imageInsight);
 
   return (
     <div>
@@ -732,7 +772,15 @@ export function PlanWorkspace({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-pain`}>{t("痛点描述")}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`${mode}-pain`}>{t("痛点描述")}</Label>
+                <VoiceInputButton
+                  label={t("痛点描述")}
+                  onTranscript={(text) =>
+                    setPainPoint((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                  }
+                />
+              </div>
               <Textarea
                 id={`${mode}-pain`}
                 rows={3}
@@ -742,7 +790,15 @@ export function PlanWorkspace({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-demand`}>{t("需求描述")}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`${mode}-demand`}>{t("需求描述")}</Label>
+                <VoiceInputButton
+                  label={t("需求描述")}
+                  onTranscript={(text) =>
+                    setDemand((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                  }
+                />
+              </div>
               <Textarea
                 id={`${mode}-demand`}
                 rows={3}
@@ -752,7 +808,15 @@ export function PlanWorkspace({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${mode}-idea`}>{t("奇思妙想")}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`${mode}-idea`}>{t("奇思妙想")}</Label>
+                <VoiceInputButton
+                  label={t("奇思妙想")}
+                  onTranscript={(text) =>
+                    setIdea((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                  }
+                />
+              </div>
               <Textarea
                 id={`${mode}-idea`}
                 rows={3}
@@ -1047,6 +1111,13 @@ export function PlanWorkspace({
                 onViewSources={() => setTab("sources")}
               />
             </div>
+          ) : null}
+
+          {parsedImageInsight ? (
+            <MultimodalInsightCard
+              insight={parsedImageInsight}
+              className="mt-3"
+            />
           ) : null}
 
           <Tabs

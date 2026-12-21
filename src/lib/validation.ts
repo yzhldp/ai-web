@@ -45,6 +45,7 @@ export const planCreateSchema = z.object({
   sources: z.string().max(30000).optional(),
   quality: z.string().max(10000).optional(),
   diagram: z.string().max(8000).optional(),
+  imageInsight: z.string().max(20000).optional(),
   hasImage: z.boolean().optional(),
   visibility: z.enum(["public", "private"]).default("private"),
 });
@@ -64,6 +65,7 @@ export const planUpdateSchema = z.object({
   sources: z.string().max(30000).nullable().optional(),
   quality: z.string().max(10000).nullable().optional(),
   diagram: z.string().max(8000).nullable().optional(),
+  imageInsight: z.string().max(20000).nullable().optional(),
   visibility: z.enum(["public", "private"]).optional(),
 });
 
@@ -170,4 +172,23 @@ export const executionMaterialUpdateSchema = z.object({
   category: z.enum(["learning", "resource"]).optional(),
   url: httpUrlField.optional(),
   content: z.string().trim().max(2000, "资料说明不能超过 2000 字").optional(),
+});
+
+/** 创建课程 / 导师班级 */
+export const courseCreateSchema = z.object({
+  name: z.string().trim().min(1, "请输入课程名称").max(60, "课程名称不能超过 60 字"),
+  description: z
+    .string()
+    .trim()
+    .max(300, "课程简介不能超过 300 字")
+    .default(""),
+});
+
+/** 通过邀请码加入课程 */
+export const courseJoinSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .min(4, "请输入课程邀请码")
+    .max(20, "邀请码格式不正确"),
 });

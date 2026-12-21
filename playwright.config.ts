@@ -35,6 +35,7 @@ export default defineConfig({
       DATABASE_URL: "file:./e2e.db",
       JWT_SECRET: "e2e-secret-for-testing-only",
       DEEPSEEK_API_KEY: "e2e-dummy-key",
+      AI_FAILOVER_DEMO: "1",
       SEED_DEMO_DATA: "false",
       NEXT_TELEMETRY_DISABLED: "1",
     },

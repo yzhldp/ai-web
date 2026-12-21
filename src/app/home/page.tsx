@@ -10,6 +10,7 @@ import { Navbar } from "@/components/navbar";
 import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
 import { InspirationTemplates } from "@/components/inspiration-templates";
+import { ExecutionShowcase } from "@/components/execution-showcase";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { TrustBadge } from "@/components/trust-panel";
 import { UserAvatar } from "@/components/user-avatar";
@@ -85,6 +86,7 @@ export default async function HomePage() {
       <main className="pt-24 lg:pt-16">
         <HomeHero />
         <InspirationTemplates />
+        <ExecutionShowcase />
 
         {/* 社区精选：公开项目 */}
         <section

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library } from "lucide-react";
+import { Sparkles, Home, Wrench, Briefcase, User, LogOut, Library, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { UserAvatar, type AvatarUser } from "@/components/user-avatar";
@@ -16,13 +16,14 @@ const NAV_ITEMS = [
   { href: "/home", label: "首页", shortEn: "Home", icon: Home },
   { href: "/tool", label: "工具创新", shortEn: "Tools", icon: Wrench },
   { href: "/business", label: "创业创新", shortEn: "Startup", icon: Briefcase },
+  { href: "/execution", label: "方案执行", shortEn: "Execute", icon: ListChecks },
   { href: "/resources", label: "资源库", shortEn: "Library", icon: Library },
   { href: "/profile", label: "个人主页", shortEn: "Profile", icon: User },
 ];
 
 /**
  * 顶部固定导航栏
- * 包含项目 Logo、四个导航项与退出按钮
+ * 包含项目 Logo、导航项与退出按钮
  */
 export function Navbar() {
   const pathname = usePathname();

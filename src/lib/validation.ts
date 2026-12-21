@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AGENT_PROVIDER_IDS } from "@/lib/ai/constants";
+import { isSafeHttpUrl } from "@/lib/execution/shared";
 
 /** Agent 生成请求 */
 export const agentRequestSchema = z.object({
@@ -124,4 +125,49 @@ export const chatRequestSchema = z.object({
   action: z.enum(["assistant", "generate", "iterate"]).default("assistant"),
   mode: z.enum(["tool", "business"]).default("tool"),
   context: z.string().max(20000, "方案上下文过长，请精简后重试").default(""),
+});
+
+const httpUrlField = z
+  .string()
+  .trim()
+  .max(500, "链接不能超过 500 字")
+  .refine((value) => !value || isSafeHttpUrl(value), "请输入以 http:// 或 https:// 开头的有效链接");
+
+/** 创建执行工作区 */
+export const executionWorkspaceCreateSchema = z.object({
+  planId: z.string().trim().min(1, "缺少方案标识").max(64),
+});
+
+/** 手动新增执行任务 */
+export const executionTaskCreateSchema = z.object({
+  title: z.string().trim().min(1, "请输入任务标题").max(120, "任务标题不能超过 120 字"),
+  description: z.string().trim().max(2000, "任务描述不能超过 2000 字").default(""),
+  phase: z.string().trim().max(60, "阶段名称不能超过 60 字").default(""),
+});
+
+/** AI 拆解执行任务 */
+export const executionTaskGenerateSchema = z.object({
+  replace: z.boolean().default(false),
+});
+
+/** 任务打卡与 AI 成果检验 */
+export const executionCheckinSchema = z.object({
+  note: z.string().trim().min(1, "请填写执行成果说明").max(4000, "成果说明不能超过 4000 字"),
+  evidenceUrl: httpUrlField.default(""),
+});
+
+/** 新增工作区资料 */
+export const executionMaterialCreateSchema = z.object({
+  title: z.string().trim().min(1, "请输入资料标题").max(120, "资料标题不能超过 120 字"),
+  category: z.enum(["learning", "resource"]).default("learning"),
+  url: httpUrlField.default(""),
+  content: z.string().trim().max(2000, "资料说明不能超过 2000 字").default(""),
+});
+
+/** 更新工作区资料 */
+export const executionMaterialUpdateSchema = z.object({
+  title: z.string().trim().min(1, "请输入资料标题").max(120, "资料标题不能超过 120 字").optional(),
+  category: z.enum(["learning", "resource"]).optional(),
+  url: httpUrlField.optional(),
+  content: z.string().trim().max(2000, "资料说明不能超过 2000 字").optional(),
 });

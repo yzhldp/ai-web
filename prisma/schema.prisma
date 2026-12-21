@@ -30,6 +30,7 @@ model User {
   apiKeys          UserApiKey[]
   resources        Resource[]
   avatarFile       UserAvatar?
+  executionWorkspaces ExecutionWorkspace[]
 }
 
 /// 用户头像文件（与 User 一对一，避免用户基础查询携带二进制大字段）
@@ -63,6 +64,7 @@ model ProjectPlan {
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   comments Comment[]
+  executionWorkspace ExecutionWorkspace?
 }
 
 /// 评论表
@@ -189,4 +191,77 @@ model ResourceChunk {
   resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
 
   @@index([resourceId])
+}
+
+/// 方案执行工作区（与已生成方案一对一）
+model ExecutionWorkspace {
+  id        String   @id @default(cuid())
+  userId    String
+  planId    String   @unique
+  title     String
+  mode      String   @default("tool")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      ProjectPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  tasks     ExecutionTask[]
+  materials ExecutionMaterial[]
+
+  @@index([userId, updatedAt])
+}
+
+/// 执行任务（由方案拆解或手动添加）
+model ExecutionTask {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  description String   @default("")
+  phase       String   @default("")
+  sortOrder   Int      @default(0)
+  status      String   @default("todo") // todo 待执行 / completed 已通过 / needs_work 待改进
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace ExecutionWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  checkins  ExecutionCheckin[]
+
+  @@index([workspaceId, sortOrder])
+}
+
+/// 任务打卡记录与 AI 成果检验结果
+model ExecutionCheckin {
+  id          String   @id @default(cuid())
+  taskId      String
+  note        String
+  evidenceUrl String?
+  score       Int
+  passed      Boolean
+  summary     String
+  strengths   String   @default("[]") // JSON 数组
+  suggestions String   @default("[]") // JSON 数组
+  source      String   @default("ai") // ai / local
+  provider    String?
+  model       String?
+  createdAt   DateTime @default(now())
+
+  task ExecutionTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+}
+
+/// 执行工作区资料库（学习资料与常用资源）
+model ExecutionMaterial {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  category    String   @default("learning") // learning 学习资料 / resource 参考资源
+  url         String?
+  content     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace ExecutionWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }

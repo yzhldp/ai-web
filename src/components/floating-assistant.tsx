@@ -7,7 +7,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Send, X } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +18,9 @@ import { Input } from "@/components/ui/input";
 import {
   matchLocalIntent,
   OFFLINE_FALLBACK,
+  parseAssistantReply,
   QUICK_QUESTIONS,
+  resolveAssistantRoute,
 } from "@/lib/assistant-faq";
 
 const BALL_SIZE = 64;
@@ -27,13 +29,6 @@ const POSITION_KEY = "assistant-ball-position";
 const INTRO_KEY = "assistant-intro-seen";
 /** 轮播图等入口唤起助手时派发的窗口事件 */
 export const ASSISTANT_OPEN_EVENT = "assistant:open";
-
-const ROUTE_MAP: Record<string, string> = {
-  tool: "/tool",
-  business: "/business",
-  profile: "/profile",
-  home: "/home",
-};
 
 interface ChatMessage {
   id: string;
@@ -63,10 +58,6 @@ function defaultPosition(width: number, height: number): Position {
   };
 }
 
-function cleanContent(content: string) {
-  return content.replace(/\[\[NAV:\w+\]\]/g, "").trim();
-}
-
 /**
  * 悬浮助手「点子」
  * - 首次打开位于页面右侧显眼位置，并展示引导气泡，避免被忽略；
@@ -76,6 +67,7 @@ function cleanContent(content: string) {
  */
 export function FloatingAssistant() {
   const router = useRouter();
+  const pathname = usePathname();
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -225,6 +217,10 @@ export function FloatingAssistant() {
     const text = raw.trim();
     if (!text || loading) return;
 
+    const history = messages.slice(-6).map((item) => ({
+      role: item.role,
+      content: item.content,
+    }));
     setInput("");
     setMessages((previous) => [
       ...previous,
@@ -232,7 +228,7 @@ export function FloatingAssistant() {
     ]);
 
     // 1. 本地 FAQ / 页面跳转：不依赖 AI
-    const local = matchLocalIntent(matchText ?? text);
+    const local = matchLocalIntent(matchText ?? text, { currentPath: pathname });
     if (local) {
       window.setTimeout(() => {
         setMessages((previous) => [
@@ -241,43 +237,62 @@ export function FloatingAssistant() {
         ]);
       }, 220);
 
-      if (local.path) {
+      if (local.path && local.path !== pathname) {
         window.setTimeout(() => {
           router.push(local.path as string);
-          toast.success(t("已为你跳转"));
+          toast.success(
+            t("已为你打开「{label}」", {
+              label: resolveAssistantRoute(local.path)?.label ?? t("目标页面"),
+            })
+          );
         }, 650);
       }
       return;
     }
 
-    // 2. 未命中本地意图，再请求站内 AI 助手
+    // 2. 未命中本地意图，再请求站内 AI 助手（附带最近对话与当前页面上下文）
     setLoading(true);
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({
+          message: text,
+          currentPath: pathname,
+          history,
+        }),
       });
-      const data = await response.json().catch(() => null);
+      const data = (await response.json().catch(() => null)) as {
+        reply?: string;
+        navigation?: { id?: string; path?: string; label?: string } | null;
+        error?: string;
+      } | null;
       if (!response.ok) throw new Error(data?.error || t("助手暂时不可用"));
 
       const rawReply =
         typeof data?.reply === "string" && data.reply.trim()
           ? data.reply
           : OFFLINE_FALLBACK;
-      const navMatch = rawReply.match(/\[\[NAV:(\w+)\]\]/);
-      const reply = cleanContent(rawReply);
+      const parsedReply = parseAssistantReply(rawReply);
+      const serverRoute =
+        typeof data?.navigation?.path === "string"
+          ? resolveAssistantRoute(data.navigation.path)
+          : null;
+      const navTarget = serverRoute
+        ? { path: serverRoute.path, label: serverRoute.label }
+        : parsedReply.navigation;
+      const reply = parsedReply.reply || rawReply;
 
       setMessages((previous) => [
         ...previous,
         { id: makeId(), role: "assistant", content: reply },
       ]);
 
-      if (navMatch) {
-        const path = ROUTE_MAP[navMatch[1]];
-        if (path) {
-          window.setTimeout(() => router.push(path), 600);
-        }
+      if (navTarget && navTarget.path !== pathname) {
+        window.setTimeout(() => {
+          router.push(navTarget.path);
+          toast.success(t("已为你打开「{label}」", { label: navTarget.label }));
+        }, 600);
       }
     } catch {
       setMessages((previous) => [

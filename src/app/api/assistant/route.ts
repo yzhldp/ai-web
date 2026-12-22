@@ -6,7 +6,14 @@ import { inspectInput, maskPII } from "@/lib/safety";
 import { generateTextWithFailover } from "@/lib/ai/failover";
 import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { writeAudit } from "@/lib/audit";
-import { OFFLINE_FALLBACK } from "@/lib/assistant-faq";
+import {
+  buildAssistantSystemPrompt,
+  detectNavigationIntent,
+  getAssistantRouteByPath,
+  OFFLINE_FALLBACK,
+  parseAssistantReply,
+  type AssistantNavigation,
+} from "@/lib/assistant-faq";
 import { readJsonBody } from "@/lib/security/request";
 
 export const runtime = "nodejs";
@@ -15,22 +22,25 @@ export const maxDuration = 30;
 
 const requestSchema = z.object({
   message: z.string().trim().min(1, "消息不能为空").max(500, "消息不能超过 500 字"),
+  currentPath: z.string().trim().max(120).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(500),
+      })
+    )
+    .max(8)
+    .optional(),
 });
 
-const SYSTEM_PROMPT = `你是「创意雏形合成助手」的站内客服，回答必须简洁、准确，不超过 100 字。
-
-项目事实：
-- 两大模式：工具创新（软件开发方案）、创业创新（商业方案）。
-- 工作流：需求解析 → 知识检索 → 工具推理 → 方案生成 → 质检与架构图。
-- 支持方案迭代、知识库检索与引用、AI 审计、Markdown/PDF 导出。
-- 方案支持公开 / 私有：公开方案可被其他登录用户浏览与评论，私有方案仅作者可见。
-- 未接 AI 时仍支持本地 FAQ 与页面跳转。
-- 站内路由：/tool、/business、/profile、/home。
-
-要求：
-1. 只回答与本站使用、功能、AI 能力、数据安全、方案生成相关的问题；
-2. 不编造本站没有的功能；
-3. 用户明确要求跳转时，在回答末尾追加 [[NAV:tool]] / [[NAV:business]] / [[NAV:profile]] / [[NAV:home]]，否则不要输出该标记。`;
+function toNavigation(route: {
+  id: AssistantNavigation["id"];
+  path: string;
+  label: string;
+}): AssistantNavigation {
+  return { id: route.id, path: route.path, label: route.label };
+}
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -63,21 +73,52 @@ export async function POST(request: Request) {
       {
         reply: "这个问题涉及不安全内容，我无法回答。你可以问我项目功能、使用步骤或页面跳转。",
         offline: true,
+        navigation: null,
       },
       { status: 200 }
     );
   }
 
+  const currentPath = parsed.data.currentPath ?? null;
+  const currentRoute = getAssistantRouteByPath(currentPath);
+  const history = parsed.data.history ?? [];
+  // 服务端独立兜底：即使用户指令未被本地层命中，也能给出结构化导航
+  const navIntent = detectNavigationIntent(parsed.data.message);
+  const fallbackNavigation =
+    navIntent.route && navIntent.ambiguous.length === 0
+      ? toNavigation(navIntent.route)
+      : null;
+
+  const historyText = history
+    .slice(-6)
+    .map((item) => `${item.role === "user" ? "用户" : "助手"}：${item.content}`)
+    .join("\n");
+  const prompt = [
+    historyText ? `最近对话：\n${historyText}` : "",
+    currentRoute
+      ? `用户当前页面：${currentRoute.label}（${currentRoute.path}）`
+      : currentPath
+        ? `用户当前页面路径：${currentPath}`
+        : "",
+    `用户问题：${parsed.data.message}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
   const startedAt = Date.now();
   try {
     const providers = await resolveProvidersForUser(user.id);
     const result = await generateTextWithFailover({
-      system: SYSTEM_PROMPT,
-      prompt: parsed.data.message,
-      temperature: 0.3,
+      system: buildAssistantSystemPrompt(currentPath),
+      prompt,
+      temperature: 0.2,
       timeoutMs: 25000,
       providers,
     });
+
+    const parsedReply = parseAssistantReply(result.value);
+    const navigation = parsedReply.navigation ?? fallbackNavigation;
+    const reply = parsedReply.reply || OFFLINE_FALLBACK;
 
     await writeAudit({
       userId: user.id,
@@ -93,10 +134,19 @@ export async function POST(request: Request) {
       preview: maskPII(parsed.data.message).slice(0, 120),
     });
 
-    return NextResponse.json({ reply: result.value.trim(), offline: false });
+    return NextResponse.json({
+      reply,
+      offline: false,
+      navigation,
+      historyUsed: history.length,
+    });
   } catch (error) {
     // 未配置模型或调用失败时，返回离线提示而不是报错，保证助手仍可用
     console.warn("[assistant] AI 不可用，降级为离线问答:", error);
-    return NextResponse.json({ reply: OFFLINE_FALLBACK, offline: true });
+    return NextResponse.json({
+      reply: OFFLINE_FALLBACK,
+      offline: true,
+      navigation: fallbackNavigation,
+    });
   }
 }

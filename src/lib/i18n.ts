@@ -1285,6 +1285,9 @@ export const EN_DICTIONARY: Record<string, string> = {
   "帧质量筛选准确率": "Frame quality filtering accuracy",
   "音频转写准确率": "Audio transcript accuracy",
   "上下文校验准确率": "Media context validity accuracy",
+  // ===== 悬浮助手导航反馈 =====
+  "已为你打开「{label}」": "Opened \"{label}\" for you",
+  "目标页面": "target page",
   "AI 导师简报已生成": "AI mentor briefing generated",
   "AI 暂不可用，已生成规则版导师简报": "AI is unavailable; a rule-based briefing was generated instead",
   "AI 生成": "AI generated",

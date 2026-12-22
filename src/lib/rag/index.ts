@@ -6,7 +6,8 @@
  * 2) 稀疏向量检索：哈希 + TF-IDF 向量化后计算余弦相似度，捕捉词频层面语义。
  *
  * 无需外部向量数据库或 Embedding API，随进程内构建索引，Docker 单机即可运行。
- * 两路得分加权融合：score = 0.6 * cosine + 0.4 * bm25_norm。
+ * 两路得分加权融合：score = 0.6 * cosine + 0.4 * bm25_norm；
+ * 默认再经过二阶段特征重排（实词覆盖度 + 标题/标签元数据命中），提升排序质量。
  */
 
 import { knowledgeDocs, type KnowledgeDoc } from "./corpus";
@@ -23,7 +24,7 @@ export interface KnowledgeChunk {
   length: number;
 }
 
-export type RetrievalMode = "hybrid" | "bm25" | "vector";
+export type RetrievalMode = "hybrid" | "bm25" | "vector" | "hybrid_rerank";
 
 export interface RetrievedChunk {
   id: string;
@@ -286,11 +287,11 @@ export function searchKnowledge(
   options: {
     topK?: number;
     category?: string;
-    /** 检索通道：默认混合检索；bm25 / vector 仅用于消融评测与对比 */
+    /** 检索通道：默认混合检索 + 特征重排；其余通道仅用于消融评测与对比 */
     mode?: RetrievalMode;
   } = {}
 ): RetrievedChunk[] {
-  const { topK = 6, category, mode = "hybrid" } = options;
+  const { topK = 6, category, mode = "hybrid_rerank" } = options;
   const index = getIndex();
   const queryTokens = expandQueryTokens(query);
   if (!queryTokens.length) return [];
@@ -337,7 +338,19 @@ export function searchKnowledge(
       const baseMatched = baseTokens.filter((token) => tf.has(token)).length;
       const coverage = baseTokens.length ? baseMatched / baseTokens.length : 0;
 
-      return { chunk, bm25, cosine, matched, coverage };
+      // 元数据覆盖度：标题、小节标题与标签是否命中查询实词，用于二阶段重排
+      const metaTokens = new Set(
+        tokenize(`${chunk.docTitle} ${chunk.heading} ${chunk.tags.join(" ")}`)
+      );
+      const metaMatched = baseTokens.filter((token) => metaTokens.has(token)).length;
+      const metaCoverage = baseTokens.length ? metaMatched / baseTokens.length : 0;
+      const tagHit = chunk.tags.some((tag) =>
+        baseTokens.some((token) => tag.toLowerCase().includes(token))
+      )
+        ? 1
+        : 0;
+
+      return { chunk, bm25, cosine, matched, coverage, metaCoverage, tagHit };
     })
     .filter((item) => {
       if (mode === "bm25") return item.bm25 > 0;
@@ -349,31 +362,50 @@ export function searchKnowledge(
 
   const maxBm25 = Math.max(...scored.map((item) => item.bm25), 0.0001);
 
-  return scored
-    .map((item) => {
-      const bm25Norm = item.bm25 / maxBm25;
-      const score =
-        mode === "bm25"
-          ? bm25Norm
-          : mode === "vector"
-            ? item.cosine
-            : 0.6 * item.cosine + 0.4 * bm25Norm;
-      return {
-        id: item.chunk.id,
-        docId: item.chunk.docId,
-        docTitle: item.chunk.docTitle,
-        category: item.chunk.category,
-        heading: item.chunk.heading,
-        content: item.chunk.content,
-        score: Number(score.toFixed(4)),
-        cosine: Number(item.cosine.toFixed(4)),
-        bm25: Number(item.bm25.toFixed(4)),
-        coverage: Number(item.coverage.toFixed(3)),
-        matched: item.matched,
-      };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, topK);
+  const scoredItems = scored.map((item) => {
+    const bm25Norm = item.bm25 / maxBm25;
+    const baseScore =
+      mode === "bm25"
+        ? bm25Norm
+        : mode === "vector"
+          ? item.cosine
+          : 0.6 * item.cosine + 0.4 * bm25Norm;
+    // 二阶段特征重排：在混合得分基础上融合实词覆盖、元数据命中与标签命中
+    const rerankScore =
+      0.55 * baseScore +
+      0.25 * item.coverage +
+      0.15 * item.metaCoverage +
+      0.05 * item.tagHit;
+    return {
+      ...item,
+      bm25Norm,
+      baseScore,
+      finalScore: mode === "hybrid_rerank" ? rerankScore : baseScore,
+    };
+  });
+
+  // 重排通道先在混合召回候选中扩大候选池，再按重排特征精排
+  const pool =
+    mode === "hybrid_rerank"
+      ? scoredItems.sort((a, b) => b.baseScore - a.baseScore).slice(0, Math.max(topK * 4, 24))
+      : scoredItems;
+
+  return pool
+    .sort((a, b) => b.finalScore - a.finalScore)
+    .slice(0, topK)
+    .map((item) => ({
+      id: item.chunk.id,
+      docId: item.chunk.docId,
+      docTitle: item.chunk.docTitle,
+      category: item.chunk.category,
+      heading: item.chunk.heading,
+      content: item.chunk.content,
+      score: Number(item.finalScore.toFixed(4)),
+      cosine: Number(item.cosine.toFixed(4)),
+      bm25: Number(item.bm25.toFixed(4)),
+      coverage: Number(item.coverage.toFixed(3)),
+      matched: item.matched,
+    }));
 }
 
 /**

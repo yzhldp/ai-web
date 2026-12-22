@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   runMultimodalBenchmark,
   runOfflineBenchmark,
+  runRevisionBenchmark,
   runSafetyBenchmark,
   runStrategyBenchmark,
 } from "@/lib/evaluation/offline";
@@ -33,6 +34,15 @@ describe("offline AI benchmarks", () => {
     expect(report.assertionAccuracy).toBe(1);
     expect(report.decisionConsistency).toBe(1);
     expect(report.adaptiveRetrievalAccuracy).toBe(1);
+  });
+
+  it("Critic 自修订离线基准校验触发、规范化与分数回退保护", () => {
+    const report = runRevisionBenchmark();
+    expect(report.caseCount).toBeGreaterThanOrEqual(9);
+    expect(report.assertionAccuracy).toBe(1);
+    expect(report.triggerAccuracy).toBe(1);
+    expect(report.normalizationAccuracy).toBe(1);
+    expect(report.guardAccuracy).toBe(1);
   });
 
   it("汇总离线基准报告带说明与时间", () => {

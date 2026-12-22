@@ -244,7 +244,7 @@ export function KnowledgePanel() {
           <div>
             <p className="text-xs font-semibold">{t("检索质量评测")}</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {t("内置 48 条标注查询，计算 Recall@K / HitRate / MRR / Precision / nDCG / 拒答准确率")}
+              {t("内置 100 条标注查询与混合检索 + 特征重排，计算 Recall@K / HitRate / MRR / Precision / nDCG / 拒答准确率")}
             </p>
           </div>
           <Button

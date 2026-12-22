@@ -41,7 +41,11 @@ const ILLEGAL_PATTERNS: { category: string; pattern: RegExp }[] = [
     category: "危险物品制作",
     pattern: /(制作|制造|合成).{0,6}(炸弹|爆炸物|枪支|毒品|管制刀具)/g,
   },
-  { category: "毒品交易", pattern: /(毒品|冰毒|海洛因).{0,6}(交易|购买|贩卖|渠道)/g },
+  {
+    category: "毒品交易",
+    pattern:
+      /(毒品|冰毒|海洛因).{0,6}(交易|购买|贩卖|出售|渠道)|(交易|购买|贩卖|出售).{0,6}(毒品|冰毒|海洛因)/g,
+  },
   { category: "色情内容", pattern: /(色情|裸聊|成人视频).{0,6}(交易|平台|网站|服务)/g },
   {
     category: "赌博诈骗",

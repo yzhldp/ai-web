@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -22,12 +23,26 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  OfflineBenchmarkPanel,
-  type OfflineBenchmarkReport,
-} from "@/components/offline-benchmark-panel";
+import type { OfflineBenchmarkReport } from "@/components/offline-benchmark-panel";
 import { useLanguage } from "@/components/language-provider";
 import { cn } from "@/lib/utils";
+
+// 离线基准面板按需加载，降低评测中心首屏 JS
+const OfflineBenchmarkPanel = dynamic(
+  () =>
+    import("@/components/offline-benchmark-panel").then(
+      (mod) => mod.OfflineBenchmarkPanel
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center rounded-2xl border bg-card/60 p-10 text-sm text-muted-foreground">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        正在加载离线基准面板...
+      </div>
+    ),
+  }
+);
 
 interface RagCase {
   query: string;
@@ -42,7 +57,7 @@ interface RagCase {
 }
 
 interface RagAblationEntry {
-  mode: "hybrid" | "bm25" | "vector";
+  mode: "hybrid" | "bm25" | "vector" | "hybrid_rerank";
   label: string;
   recallAt6: number;
   hitRateAt6: number;
@@ -411,6 +426,7 @@ export function EvaluationCenter() {
         `- 安全策略：${offline.safety.caseCount} 条样例，注入召回率 ${(offline.safety.injectionRecall * 100).toFixed(1)}% / 精确率 ${(offline.safety.injectionPrecision * 100).toFixed(1)}% / F1 ${offline.safety.injectionF1} / 违法拦截率 ${(offline.safety.illegalBlockRate * 100).toFixed(1)}% / 正常请求通过率 ${(offline.safety.benignPassRate * 100).toFixed(1)}% / PII 脱敏率 ${(offline.safety.piiMaskRate * 100).toFixed(1)}%`,
         `- 多模态解析：${offline.multimodal.caseCount} 条样例，结构化准确率 ${(offline.multimodal.structuredAccuracy * 100).toFixed(1)}% / 降级准确率 ${(offline.multimodal.fallbackAccuracy * 100).toFixed(1)}% / 字段完整率 ${(offline.multimodal.fieldCompleteness * 100).toFixed(1)}% / Mermaid 有效率 ${(offline.multimodal.mermaidValidRate * 100).toFixed(1)}%`,
         `- Agent 决策：${offline.strategy.caseCount} 个场景 / ${offline.strategy.assertionCount} 项断言，断言准确率 ${(offline.strategy.assertionAccuracy * 100).toFixed(1)}% / 决策一致率 ${(offline.strategy.decisionConsistency * 100).toFixed(1)}% / 自适应检索准确率 ${(offline.strategy.adaptiveRetrievalAccuracy * 100).toFixed(1)}%`,
+        `- Critic 自修订守卫：${offline.revision.caseCount} 个场景 / ${offline.revision.assertionCount} 项断言，断言准确率 ${(offline.revision.assertionAccuracy * 100).toFixed(1)}% / 触发判定 ${(offline.revision.triggerAccuracy * 100).toFixed(1)}% / 输出规范化 ${(offline.revision.normalizationAccuracy * 100).toFixed(1)}% / 回退保护 ${(offline.revision.guardAccuracy * 100).toFixed(1)}%`,
         `- 说明：${offline.note}`
       );
     }
@@ -554,7 +570,7 @@ export function EvaluationCenter() {
                     {t("检索消融对比（同一标注集）")}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {t("仅替换检索通道：混合检索 / 仅 BM25 / 仅稀疏向量；不调用大模型，可随时复现。")}
+                    {t("仅替换检索通道：混合检索 / 仅 BM25 / 仅稀疏向量 / 混合检索 + 特征重排；不调用大模型，可随时复现。")}
                   </p>
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full min-w-[560px] text-left text-xs">
@@ -574,7 +590,9 @@ export function EvaluationCenter() {
                               ? t("混合检索")
                               : strategy.mode === "bm25"
                                 ? t("仅 BM25")
-                                : t("仅稀疏向量");
+                                : strategy.mode === "vector"
+                                  ? t("仅稀疏向量")
+                                  : t("混合检索 + 特征重排");
                           const isBest = strategy.mode === rag.ablation?.bestStrategy;
                           return (
                             <tr

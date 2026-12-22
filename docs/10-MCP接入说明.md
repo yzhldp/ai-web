@@ -115,3 +115,25 @@ curl -s -X POST http://localhost:3000/api/mcp \
 - `src/lib/mcp/server.ts`：JSON-RPC 分发、工具定义与参数校验
 - `src/app/api/mcp/route.ts`：HTTP 入口、鉴权与限流
 - `src/lib/__tests__/mcp.test.ts`：协议与工具调用单元测试
+
+---
+
+## 七、外部 MCP 演示服务（Client 反向接入）
+
+除作为 MCP Server 对外提供工具外，Agent 也可作为 MCP Client 发现并调用外部 MCP 工具。仓库内提供一个零依赖演示服务 `scripts/demo-mcp-server.mjs`：
+
+```bash
+# 终端 A：启动外部 MCP 演示服务（默认 http://127.0.0.1:8787/mcp）
+pnpm mcp:demo
+
+# .env 中配置（取消 .env.example 中的对应注释后重启应用）
+ALLOW_PRIVATE_PROVIDER_URLS="true"
+MCP_EXTERNAL_SERVERS='[{"name":"demo-cases","url":"http://127.0.0.1:8787/mcp"}]'
+```
+
+演示服务暴露 2 个只读工具：
+
+- `lookup_public_case`：按关键词检索公开创新项目案例资料（演示数据，不代表真实经营数据）；
+- `get_evaluation_rubric`：返回项目评审维度与自查清单。
+
+本地验证结果：本项目 MCP Client 已成功通过 `initialize → tools/list → tools/call` 发现 2 个外部工具并返回结果；Agent 深度生成时会把外部工具纳入 Function Calling，与内置工具、MCP Server 共用同一套工具调用链路。

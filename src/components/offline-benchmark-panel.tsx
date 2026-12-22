@@ -51,9 +51,23 @@ export interface OfflineBenchmarkReport {
       passedChecks: number;
     }[];
   };
+  revision: {
+    caseCount: number;
+    assertionCount: number;
+    assertionAccuracy: number;
+    triggerAccuracy: number;
+    normalizationAccuracy: number;
+    guardAccuracy: number;
+    cases: {
+      name: string;
+      passed: boolean;
+      totalChecks: number;
+      passedChecks: number;
+    }[];
+  };
 }
 
-/** 离线能力基准面板：安全策略 / 多模态解析 / Agent 决策 */
+/** 离线能力基准面板：安全策略 / 多模态解析 / Agent 决策 / Critic 自修订 */
 export function OfflineBenchmarkPanel({
   report,
   loading,
@@ -72,7 +86,7 @@ export function OfflineBenchmarkPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/75 p-4">
         <div>
           <p className="text-sm font-semibold">
-            {t("安全、多模态与 Agent 决策离线基准")}
+            {t("安全、多模态、Agent 决策与 Critic 自修订离线基准")}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {t("内置标注样例，零外部模型调用；用于开发期回归与量化证据，不等同于真实用户验证。")}
@@ -248,6 +262,71 @@ export function OfflineBenchmarkPanel({
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {report.strategy.cases.map((item) => (
+                <span
+                  key={item.name}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]",
+                    item.passed
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                  )}
+                >
+                  {item.passed ? (
+                    <Check className="h-2.5 w-2.5" />
+                  ) : (
+                    <X className="h-2.5 w-2.5" />
+                  )}
+                  {item.name} {item.passedChecks}/{item.totalChecks}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-sm dark:border-white/10">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <ShieldCheck className="h-4 w-4 text-amber-500" />
+              {t("Critic 自修订守卫评测")}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t("{cases} 个场景 / {assertions} 项断言，校验修订触发、Critic 输出规范化、过短/重复修订拒绝与复评未提升回退", {
+                cases: report.revision.caseCount,
+                assertions: report.revision.assertionCount,
+              })}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                {
+                  label: "断言准确率",
+                  value: `${(report.revision.assertionAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "触发判定准确率",
+                  value: `${(report.revision.triggerAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "输出规范化准确率",
+                  value: `${(report.revision.normalizationAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "回退保护准确率",
+                  value: `${(report.revision.guardAccuracy * 100).toFixed(1)}%`,
+                },
+              ].map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-xl border border-border/70 bg-background/60 px-2.5 py-2 text-center"
+                >
+                  <p className="text-base font-black tabular-nums text-primary">
+                    {metric.value}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    {t(metric.label)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {report.revision.cases.map((item) => (
                 <span
                   key={item.name}
                   className={cn(

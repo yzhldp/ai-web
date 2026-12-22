@@ -14,7 +14,7 @@ export async function POST() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
-  // 评测需执行 48 条查询，限制频次避免 CPU 被占满
+  // 评测需执行 100 条查询，限制频次避免 CPU 被占满
   const limited = rateLimit(`knowledge:eval:${user.id}`, 6, 60 * 1000);
   if (!limited.ok) {
     return NextResponse.json(
@@ -29,6 +29,6 @@ export async function POST() {
     ...summary,
     ablation,
     generatedAt: new Date().toISOString(),
-    note: "内置 48 条标注查询（单文档/多文档/同义改写/无答案），指标用于开发期对比检索策略，不代表线上真实分布。",
+    note: "内置 100 条标注查询（单文档 40 / 多文档 20 / 同义改写 22 / 无答案 18），对比混合检索、单通道与特征重排；指标用于开发期对比检索策略，不代表线上真实分布。",
   });
 }

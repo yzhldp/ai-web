@@ -28,20 +28,20 @@ describe("RAG hybrid retrieval", () => {
     expect(typeof results[0].bm25).toBe("number");
   });
 
-  it("covers 48 annotated cases across four query categories", () => {
+  it("covers 100 annotated cases across four query categories", () => {
     const summary = runRagEvaluation(6);
-    expect(summary.caseCount).toBe(48);
-    expect(summary.answerableCount).toBe(40);
-    expect(summary.noAnswerCount).toBe(8);
+    expect(summary.caseCount).toBe(100);
+    expect(summary.answerableCount).toBe(82);
+    expect(summary.noAnswerCount).toBe(18);
   });
 
   it("produces stable multi-K metrics on the built-in eval set", () => {
     const summary = runRagEvaluation(6);
-    expect(summary.recallAtK["6"]).toBeGreaterThanOrEqual(0.8);
-    expect(summary.hitRateAtK["6"]).toBeGreaterThanOrEqual(0.9);
-    expect(summary.mrr).toBeGreaterThanOrEqual(0.7);
+    expect(summary.recallAtK["6"]).toBeGreaterThanOrEqual(0.9);
+    expect(summary.hitRateAtK["6"]).toBeGreaterThanOrEqual(0.95);
+    expect(summary.mrr).toBeGreaterThanOrEqual(0.85);
     expect(summary.precisionAt6).toBeGreaterThan(0);
-    expect(summary.ndcgAt6).toBeGreaterThanOrEqual(0.7);
+    expect(summary.ndcgAt6).toBeGreaterThanOrEqual(0.85);
   });
 
   it("refuses out-of-domain questions instead of forcing a citation", () => {

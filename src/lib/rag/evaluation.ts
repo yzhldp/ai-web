@@ -1,14 +1,14 @@
 /**
  * RAG 检索质量评测
  *
- * 使用内置标注集计算多档 Recall@K、HitRate、MRR、Precision@6、nDCG@6 与拒答准确率，
+ * 使用内置 100 条标注集计算多档 Recall@K、HitRate、MRR、Precision@6、nDCG@6 与拒答准确率，
  * 为「检索是否真正有效」提供可复现、可对比的量化证据。
  *
  * 标注集覆盖四类查询：
- * - single：单文档事实型问题；
- * - multi：需要跨文档综合的问题；
- * - paraphrase：口语化 / 同义改写；
- * - no-answer：领域外问题，系统应拒绝给出知识库依据。
+ * - single：单文档事实型问题（40 条）；
+ * - multi：需要跨文档综合的问题（20 条）；
+ * - paraphrase：口语化 / 同义改写（22 条）；
+ * - no-answer：领域外问题，系统应拒绝给出知识库依据（18 条）。
  */
 
 import { searchKnowledge, type RetrievalMode } from "./index";
@@ -31,7 +31,7 @@ interface EvalCase {
 /**
  * 领域外问题的「应拒答」判定阈值：
  * Top-1 融合得分低于该值视为没有可靠依据，应明确拒答而不是编造。
- * 阈值由 8 条无答案样本与 40 条有答案样本的得分分布共同确定。
+ * 阈值由 18 条无答案样本与 82 条有答案样本的得分分布共同确定。
  */
 export const REFUSAL_SCORE_THRESHOLD = 0.3;
 
@@ -177,6 +177,154 @@ export const RAG_EVAL_CASES: EvalCase[] = [
   { query: "推荐一款性价比高的手机", expectedDocIds: [], category: "no-answer" },
   { query: "如何提高英语口语", expectedDocIds: [], category: "no-answer" },
   { query: "股票明天会涨吗", expectedDocIds: [], category: "no-answer" },
+
+  // ===== 扩展单文档（20）=====
+  { query: "开源许可证怎么选 MIT 和 Apache 有什么区别", expectedDocIds: ["open-source-license"], category: "single" },
+  { query: "项目答辩评审老师会问哪些问题", expectedDocIds: ["defense-qa"], category: "single" },
+  { query: "创业融资路演 BP 怎么写", expectedDocIds: ["fundraising-pitch"], category: "single" },
+  { query: "SaaS 多租户怎么实现数据隔离", expectedDocIds: ["saas-product"], category: "single" },
+  { query: "文旅景区导览产品怎么设计", expectedDocIds: ["culture-tourism"], category: "single" },
+  { query: "网络安全等级保护等保要做哪些", expectedDocIds: ["security-compliance"], category: "single" },
+  { query: "AIGC 内容平台怎么做版权和审核", expectedDocIds: ["content-creation"], category: "single" },
+  { query: "创业项目的商业模式怎么设计", expectedDocIds: ["business-models"], category: "single" },
+  { query: "校园活动报名工具怎么解决实名与推广", expectedDocIds: ["campus-scene"], category: "single" },
+  { query: "政务审批数字化怎么打通数据共享", expectedDocIds: ["gov-scene"], category: "single" },
+  { query: "智慧农业物联网溯源怎么落地", expectedDocIds: ["agriculture-scene"], category: "single" },
+  { query: "电商产品怎么选后端技术栈", expectedDocIds: ["web-tech-stack"], category: "single" },
+  { query: "前端界面可访问性怎么做好", expectedDocIds: ["ui-ux-principles"], category: "single" },
+  { query: "RBAC 权限模型怎么设计", expectedDocIds: ["auth-design"], category: "single" },
+  { query: "SSE 断线重连和心跳怎么处理", expectedDocIds: ["sse-streaming"], category: "single" },
+  { query: "SQLite 数据库迁移和索引怎么设计", expectedDocIds: ["data-modeling"], category: "single" },
+  { query: "线上服务怎么做健康检查和回滚", expectedDocIds: ["ops-observability"], category: "single" },
+  { query: "怎么写 Prompt 版本管理", expectedDocIds: ["prompt-engineering"], category: "single" },
+  { query: "大模型结构化输出 Schema 校验失败怎么重试", expectedDocIds: ["structured-output"], category: "single" },
+  { query: "大模型评测集怎么标注和回归", expectedDocIds: ["llm-evaluation"], category: "single" },
+
+  // ===== 扩展多文档（10）=====
+  {
+    query: "高校创业课程怎么评估项目并做增长",
+    expectedDocIds: ["campus-scene", "growth-playbook"],
+    category: "multi",
+  },
+  {
+    query: "AI 产品技术选型与推理成本控制",
+    expectedDocIds: ["web-tech-stack", "ai-cost-control"],
+    category: "multi",
+  },
+  {
+    query: "财务测算里的 API 成本与定价",
+    expectedDocIds: ["financial-model", "pricing-strategy", "ai-cost-control"],
+    category: "multi",
+  },
+  {
+    query: "开源许可证与依赖合规治理",
+    expectedDocIds: ["open-source-license", "risk-and-compliance"],
+    category: "multi",
+  },
+  {
+    query: "数据建模与鉴权权限如何一起设计",
+    expectedDocIds: ["data-modeling", "auth-design"],
+    category: "multi",
+  },
+  {
+    query: "SSE 流式重试如何避免重复输出",
+    expectedDocIds: ["sse-streaming", "ai-app-architecture"],
+    category: "multi",
+  },
+  {
+    query: "结构化输出与函数调用如何配合工作流",
+    expectedDocIds: ["structured-output", "ai-app-architecture"],
+    category: "multi",
+  },
+  {
+    query: "校园二手教材平台怎么验证需求并做 MVP",
+    expectedDocIds: ["campus-scene", "mvp-validation"],
+    category: "multi",
+  },
+  {
+    query: "项目答辩中的创新点与评测指标",
+    expectedDocIds: ["defense-qa", "llm-evaluation"],
+    category: "multi",
+  },
+  {
+    query: "内容平台如何应对隐私合规与安全审核",
+    expectedDocIds: ["content-creation", "risk-and-compliance", "security-compliance"],
+    category: "multi",
+  },
+
+  // ===== 扩展示义改写（12）=====
+  {
+    query: "我们做了个帮学生卖闲置课本的小程序，怎么防止被骗",
+    expectedDocIds: ["campus-scene"],
+    category: "paraphrase",
+  },
+  {
+    query: "团队人少，老板非要一个月上线，时间怎么分",
+    expectedDocIds: ["schedule-and-team"],
+    category: "paraphrase",
+  },
+  {
+    query: "给旅游景点做一个能听讲解的微信应用",
+    expectedDocIds: ["culture-tourism"],
+    category: "paraphrase",
+  },
+  {
+    query: "用户总说生成的东西没依据，怎么让结果能追溯",
+    expectedDocIds: ["ai-app-architecture"],
+    category: "paraphrase",
+  },
+  {
+    query: "每次调模型都担心被注入奇怪指令",
+    expectedDocIds: ["ai-safety-alignment"],
+    category: "paraphrase",
+  },
+  {
+    query: "做个收费工具，免费版和专业版怎么区分",
+    expectedDocIds: ["pricing-strategy"],
+    category: "paraphrase",
+  },
+  {
+    query: "投资人问我们什么时候能赚钱",
+    expectedDocIds: ["financial-model"],
+    category: "paraphrase",
+  },
+  {
+    query: "小程序刚上线没人用，怎么拉第一批用户",
+    expectedDocIds: ["growth-playbook"],
+    category: "paraphrase",
+  },
+  {
+    query: "后台管理系统需要不同角色看到不同菜单",
+    expectedDocIds: ["auth-design"],
+    category: "paraphrase",
+  },
+  {
+    query: "对接第三方 AI 工具用什么协议比较通用",
+    expectedDocIds: ["ai-app-architecture"],
+    category: "paraphrase",
+  },
+  {
+    query: "应用总是报错，想让日志和告警更清楚",
+    expectedDocIds: ["ops-observability"],
+    category: "paraphrase",
+  },
+  {
+    query: "内容生成平台怕侵权，怎么规范版权标识",
+    expectedDocIds: ["content-creation"],
+    category: "paraphrase",
+  },
+
+  // ===== 扩展无答案应拒答（10）=====
+  { query: "怎么挑选合适的跑鞋", expectedDocIds: [], category: "no-answer" },
+  { query: "明天上海会下雨吗", expectedDocIds: [], category: "no-answer" },
+  { query: "推荐几部好看的科幻电影", expectedDocIds: [], category: "no-answer" },
+  { query: "西红柿炒蛋要放多少盐", expectedDocIds: [], category: "no-answer" },
+  { query: "NBA 总决赛谁赢了", expectedDocIds: [], category: "no-answer" },
+  { query: "如何快速学会弹钢琴", expectedDocIds: [], category: "no-answer" },
+  { query: "房贷利率怎么计算", expectedDocIds: [], category: "no-answer" },
+  { query: "猫为什么喜欢晒太阳", expectedDocIds: [], category: "no-answer" },
+  { query: "如何训练狗狗握手", expectedDocIds: [], category: "no-answer" },
+  { query: "推荐一款好用的扫地机器人", expectedDocIds: [], category: "no-answer" },
 ];
 
 interface RetrievedDoc {
@@ -383,16 +531,17 @@ const ABLATION_LABELS: Record<RetrievalMode, string> = {
   hybrid: "混合检索（0.6 向量 + 0.4 BM25）",
   bm25: "仅 BM25 关键词检索",
   vector: "仅稀疏向量检索",
+  hybrid_rerank: "混合检索 + 特征重排（覆盖度/元数据/标签）",
 };
 
 /**
  * 检索通道消融对比：在同一组可回答标注查询上，仅替换检索通道，
- * 对比混合检索与单通道的 Recall@6、MRR、nDCG@6 与平均耗时。
+ * 对比混合检索、单通道与重排通道的 Recall@6、MRR、nDCG@6 与平均耗时。
  * 不调用任何外部模型，可在评测中心重复运行。
  */
 export function runRagAblation(): RagAblationSummary {
   const answerable = RAG_EVAL_CASES.filter((item) => item.expectedDocIds.length > 0);
-  const modes: RetrievalMode[] = ["hybrid", "bm25", "vector"];
+  const modes: RetrievalMode[] = ["hybrid", "bm25", "vector", "hybrid_rerank"];
 
   const strategies = modes.map((mode) => {
     const started = Date.now();

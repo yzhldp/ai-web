@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  runMediaBenchmark,
   runMultimodalBenchmark,
   runOfflineBenchmark,
   runRevisionBenchmark,
@@ -28,6 +29,17 @@ describe("offline AI benchmarks", () => {
     expect(report.mermaidValidRate).toBe(1);
   });
 
+  it("音视频素材离线基准覆盖抽帧、帧质量过滤、转写解析与上下文", () => {
+    const report = runMediaBenchmark();
+    expect(report.caseCount).toBeGreaterThanOrEqual(14);
+    expect(report.videoSamplingAccuracy).toBe(1);
+    expect(report.frameQualityAccuracy).toBe(1);
+    expect(report.audioTranscriptAccuracy).toBe(1);
+    expect(report.contextAccuracy).toBe(1);
+    expect(report.cases.some((item) => item.name === "黑屏帧过滤")).toBe(true);
+    expect(report.cases.some((item) => item.name === "低细节帧过滤")).toBe(true);
+  });
+
   it("Agent 决策离线基准校验策略、复杂度、联网与迭代判断", () => {
     const report = runStrategyBenchmark();
     expect(report.caseCount).toBeGreaterThanOrEqual(5);
@@ -50,7 +62,9 @@ describe("offline AI benchmarks", () => {
     expect(report.generatedAt).toBeTruthy();
     expect(report.safety).toBeTruthy();
     expect(report.multimodal).toBeTruthy();
+    expect(report.media).toBeTruthy();
     expect(report.strategy).toBeTruthy();
+    expect(report.revision).toBeTruthy();
     expect(report.note).toContain("离线");
   });
 });

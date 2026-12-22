@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzeFrameQuality,
   buildMediaPromptContext,
   buildVideoFrameTimestamps,
   detectMediaKind,
@@ -9,6 +10,7 @@ import {
   parseTranscriptionResponse,
   type MediaAttachment,
 } from "@/lib/multimodal/media";
+import { createAbortError, isAbortError } from "@/lib/multimodal/media-client";
 import { agentRequestSchema } from "@/lib/validation";
 
 describe("multimodal media helpers", () => {
@@ -87,6 +89,62 @@ describe("multimodal media helpers", () => {
     });
     expect(audioWithTranscriptContains(audioWithText)).toBe(true);
     expect(buildMediaPromptContext(null)).toBe("");
+  });
+
+  it("评估帧质量并过滤黑屏、过曝、空白与低细节画面", () => {
+    const w = 64;
+    const h = 32;
+    const dark = analyzeFrameQuality(new Array(w * h).fill(4), w, h);
+    expect(dark.accepted).toBe(false);
+    expect(dark.reason).toBe("dark");
+    expect(dark.score).toBeLessThan(0.2);
+
+    const overexposed = analyzeFrameQuality(new Array(w * h).fill(255), w, h);
+    expect(overexposed.accepted).toBe(false);
+    expect(overexposed.reason).toBe("overexposed");
+
+    const blank = analyzeFrameQuality(new Array(w * h).fill(128), w, h);
+    expect(blank.accepted).toBe(false);
+    expect(blank.reason).toBe("blank");
+
+    const lowDetail: number[] = [];
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        lowDetail.push(x < w / 2 ? 120 : 130);
+      }
+    }
+    const low = analyzeFrameQuality(lowDetail, w, h);
+    expect(low.accepted).toBe(false);
+    expect(low.reason).toBe("low-detail");
+
+    const pattern: number[] = [];
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        pattern.push(((x * 37 + y * 53) % 220) + 20);
+      }
+    }
+    const good = analyzeFrameQuality(pattern, w, h);
+    expect(good.accepted).toBe(true);
+    expect(good.reason).toBe("ok");
+    expect(good.score).toBeGreaterThan(0.3);
+    expect(analyzeFrameQuality([], w, h).accepted).toBe(false);
+  });
+
+  it("识别取消错误并组装帧质量筛选上下文", () => {
+    expect(isAbortError(createAbortError())).toBe(true);
+    expect(isAbortError(new Error("x"))).toBe(false);
+    const context = buildMediaPromptContext({
+      kind: "video",
+      fileName: "long.mp4",
+      mimeType: "video/mp4",
+      durationSec: 360,
+      frameCount: 4,
+      candidateFrames: 6,
+      skippedFrames: 2,
+      avgFrameQuality: 0.82,
+    });
+    expect(context).toContain("已自动过滤 2 帧低质量画面");
+    expect(context).toContain("关键帧平均质量分：82%");
   });
 
   it("校验媒体元数据合法性", () => {

@@ -167,6 +167,8 @@ test("测试账号可以登录并进入首页", async ({ page, request }) => {
     timeout: 15_000,
   });
   await expect(page.getByText("多模态解析评测")).toBeVisible();
+  await expect(page.getByText("音视频素材评测")).toBeVisible();
+  await expect(page.getByText("帧质量筛选准确率")).toBeVisible();
   await expect(page.getByText("Agent 决策评测")).toBeVisible();
 
   // 课程与导师空间：教师建课、导出过程评估报告、学生通过邀请码加入

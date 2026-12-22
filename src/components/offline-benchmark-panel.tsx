@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Video,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,18 @@ export interface OfflineBenchmarkReport {
     fallbackAccuracy: number;
     fieldCompleteness: number;
     mermaidValidRate: number;
+  };
+  media: {
+    caseCount: number;
+    videoSamplingAccuracy: number;
+    frameQualityAccuracy: number;
+    audioTranscriptAccuracy: number;
+    contextAccuracy: number;
+    cases: {
+      name: string;
+      category: "video" | "frame" | "audio" | "context";
+      passed: boolean;
+    }[];
   };
   strategy: {
     caseCount: number;
@@ -218,6 +231,70 @@ export function OfflineBenchmarkPanel({
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-sm dark:border-white/10">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <Video className="h-4 w-4 text-cyan-500" />
+              {t("音视频素材评测")}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t("共 {count} 条样例，校验视频抽帧、帧质量过滤、音频转写解析与素材上下文合法性", {
+                count: report.media.caseCount,
+              })}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                {
+                  label: "视频抽帧准确率",
+                  value: `${(report.media.videoSamplingAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "帧质量筛选准确率",
+                  value: `${(report.media.frameQualityAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "音频转写准确率",
+                  value: `${(report.media.audioTranscriptAccuracy * 100).toFixed(1)}%`,
+                },
+                {
+                  label: "上下文校验准确率",
+                  value: `${(report.media.contextAccuracy * 100).toFixed(1)}%`,
+                },
+              ].map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-xl border border-border/70 bg-background/60 px-2.5 py-2 text-center"
+                >
+                  <p className="text-base font-black tabular-nums text-primary">
+                    {metric.value}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    {t(metric.label)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {report.media.cases.map((item) => (
+                <span
+                  key={item.name}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]",
+                    item.passed
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                  )}
+                >
+                  {item.passed ? (
+                    <Check className="h-2.5 w-2.5" />
+                  ) : (
+                    <X className="h-2.5 w-2.5" />
+                  )}
+                  {item.name}
+                </span>
+              ))}
             </div>
           </div>
 

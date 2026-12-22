@@ -26,7 +26,10 @@ import { ApiKeyPanel } from "@/components/api-key-panel";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { MediaInput } from "@/components/media-input";
 import { useLanguage } from "@/components/language-provider";
-import type { MediaAttachment } from "@/lib/multimodal/media";
+import type {
+  MediaAttachment,
+  MediaProgress,
+} from "@/lib/multimodal/media";
 
 export interface ProviderOption {
   id: string;
@@ -67,9 +70,11 @@ export interface PlanInputPanelProps {
   setImage: Dispatch<SetStateAction<string | null>>;
   media: MediaAttachment | null;
   mediaLoading: boolean;
+  mediaProgress: MediaProgress | null;
   handleMediaFile: (file: File | undefined) => Promise<void> | void;
   handleMediaTranscriptChange: (text: string) => void;
   handleRemoveMedia: () => void;
+  handleCancelMedia: () => void;
   deep: boolean;
   setDeep: Dispatch<SetStateAction<boolean>>;
   generating: boolean;
@@ -97,9 +102,11 @@ export function PlanInputPanel({
   setImage,
   media,
   mediaLoading,
+  mediaProgress,
   handleMediaFile,
   handleMediaTranscriptChange,
   handleRemoveMedia,
+  handleCancelMedia,
   deep,
   setDeep,
   generating,
@@ -324,9 +331,11 @@ export function PlanInputPanel({
         <MediaInput
           media={media}
           loading={mediaLoading}
+          progress={mediaProgress}
           onSelectFile={handleMediaFile}
           onTranscriptChange={handleMediaTranscriptChange}
           onRemove={handleRemoveMedia}
+          onCancel={handleCancelMedia}
         />
 
         {/* 深度模式开关 */}

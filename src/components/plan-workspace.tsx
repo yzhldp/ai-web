@@ -25,9 +25,11 @@ import {
   detectMediaKind,
   MAX_MEDIA_SIZE_BYTES,
   type MediaAttachment,
+  type MediaProgress,
 } from "@/lib/multimodal/media";
 import {
   extractVideoStoryboard,
+  isAbortError,
   readFileAsDataUrl,
   readMediaDuration,
 } from "@/lib/multimodal/media-client";
@@ -169,6 +171,7 @@ export function PlanWorkspace({
   const [image, setImage] = useState<string | null>(null);
   const [media, setMedia] = useState<MediaAttachment | null>(null);
   const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaProgress, setMediaProgress] = useState<MediaProgress | null>(null);
   const [deep, setDeep] = useState(true);
 
   // 模型选择：auto 表示按服务器优先级自动路由
@@ -222,6 +225,7 @@ export function PlanWorkspace({
   const fullContentRef = useRef(initialPlan?.content ?? "");
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mediaAbortRef = useRef<AbortController | null>(null);
   const toolStartedAtRef = useRef<Record<string, number>>({});
   const planIdRef = useRef<string | null>(initialPlan?.id ?? null);
   const runKindRef = useRef<"generate" | "iterate">("generate");
@@ -236,6 +240,12 @@ export function PlanWorkspace({
   useEffect(() => {
     planIdRef.current = planId;
   }, [planId]);
+
+  useEffect(() => {
+    return () => {
+      mediaAbortRef.current?.abort();
+    };
+  }, []);
 
   // 读取首页灵感模板草稿并自动填入输入区（载入历史方案时不覆盖）
   useEffect(() => {
@@ -721,14 +731,25 @@ export function PlanWorkspace({
       toast.error(t("音视频文件不能超过 20MB"));
       return;
     }
+
+    mediaAbortRef.current?.abort();
+    const controller = new AbortController();
+    mediaAbortRef.current = controller;
     setMediaLoading(true);
+    setMediaProgress({ stage: "metadata", percent: 2, current: 0, total: 1 });
+
     try {
       if (kind === "video") {
         const storyboard = await extractVideoStoryboard(file, {
           maxFrames: 4,
           cellWidth: 640,
           quality: 0.78,
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (!controller.signal.aborted) setMediaProgress(progress);
+          },
         });
+        if (controller.signal.aborted) return;
         setImage(storyboard.dataUrl);
         setMedia({
           kind: "video",
@@ -736,21 +757,51 @@ export function PlanWorkspace({
           mimeType: file.type || "video/mp4",
           durationSec: storyboard.durationSec,
           frameCount: storyboard.frameCount,
+          candidateFrames: storyboard.candidateCount,
+          skippedFrames: storyboard.skippedFrames,
+          avgFrameQuality: storyboard.avgFrameQuality,
           sizeBytes: file.size,
         });
         toast.success(
-          t("已抽取 {count} 帧关键帧并生成参考图", { count: storyboard.frameCount })
+          storyboard.skippedFrames > 0
+            ? t(
+                "已从 {candidates} 个候选帧中筛选 {count} 帧关键帧（过滤 {skipped} 帧）并生成参考图",
+                {
+                  candidates: storyboard.candidateCount,
+                  count: storyboard.frameCount,
+                  skipped: storyboard.skippedFrames,
+                }
+              )
+            : t("已抽取 {count} 帧关键帧并生成参考图", {
+                count: storyboard.frameCount,
+              })
         );
       } else {
+        setMediaProgress({ stage: "audio", percent: 12, current: 0, total: 1 });
         let durationSec = 0;
         try {
-          durationSec = await readMediaDuration(file, "audio");
-        } catch {
+          durationSec = await readMediaDuration(file, "audio", controller.signal);
+        } catch (error) {
+          if (isAbortError(error)) throw error;
           durationSec = 0;
         }
+        if (controller.signal.aborted) return;
+        setMediaProgress({
+          stage: "transcribe",
+          percent: 35,
+          current: 0,
+          total: 1,
+        });
         let transcript = "";
         try {
           const dataUrl = await readFileAsDataUrl(file);
+          if (controller.signal.aborted) return;
+          setMediaProgress({
+            stage: "transcribe",
+            percent: 60,
+            current: 0,
+            total: 1,
+          });
           const response = await fetch("/api/media/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -759,6 +810,7 @@ export function PlanWorkspace({
               fileName: file.name,
               mimeType: file.type || "audio/webm",
             }),
+            signal: controller.signal,
           });
           const data = (await response.json().catch(() => null)) as {
             text?: string;
@@ -772,9 +824,17 @@ export function PlanWorkspace({
               data?.error || t("未能自动转写音频，可手动填写转写文本")
             );
           }
-        } catch {
+        } catch (error) {
+          if (isAbortError(error)) throw error;
           toast.info(t("未能自动转写音频，可手动填写转写文本"));
         }
+        if (controller.signal.aborted) return;
+        setMediaProgress({
+          stage: "transcribe",
+          percent: 100,
+          current: 1,
+          total: 1,
+        });
         setMedia({
           kind: "audio",
           fileName: file.name,
@@ -785,10 +845,22 @@ export function PlanWorkspace({
         });
       }
     } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) {
+        toast.info(t("已取消音视频处理"));
+        return;
+      }
       toast.error(err instanceof Error ? err.message : t("音视频处理失败"));
     } finally {
-      setMediaLoading(false);
+      if (mediaAbortRef.current === controller) {
+        mediaAbortRef.current = null;
+        setMediaLoading(false);
+        setMediaProgress(null);
+      }
     }
+  }
+
+  function handleCancelMedia() {
+    mediaAbortRef.current?.abort();
   }
 
   function handleMediaTranscriptChange(text: string) {
@@ -839,9 +911,11 @@ export function PlanWorkspace({
           setImage={setImage}
           media={media}
           mediaLoading={mediaLoading}
+          mediaProgress={mediaProgress}
           handleMediaFile={handleMediaFile}
           handleMediaTranscriptChange={handleMediaTranscriptChange}
           handleRemoveMedia={handleRemoveMedia}
+          handleCancelMedia={handleCancelMedia}
           deep={deep}
           setDeep={setDeep}
           generating={generating}

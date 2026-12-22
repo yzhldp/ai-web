@@ -16,11 +16,127 @@ export interface MediaAttachment {
   durationSec: number;
   /** 视频抽取的关键帧数量 */
   frameCount?: number;
+  /** 视频候选帧数量 */
+  candidateFrames?: number;
+  /** 被质量筛选剔除的低质量帧数量 */
+  skippedFrames?: number;
+  /** 选定关键帧的平均质量分（0~1） */
+  avgFrameQuality?: number;
   /** 音频转写文本（自动转写或用户手动补充） */
   transcript?: string;
   /** 可选摘要 */
   summary?: string;
   sizeBytes?: number;
+}
+
+/** 浏览器端音视频处理进度事件 */
+export interface MediaProgress {
+  stage: "metadata" | "scan" | "draw" | "encode" | "audio" | "transcribe";
+  /** 0~100 */
+  percent: number;
+  current: number;
+  total: number;
+}
+
+export type FrameQualityReason =
+  | "ok"
+  | "dark"
+  | "overexposed"
+  | "blank"
+  | "low-detail";
+
+export interface FrameQualityStats {
+  /** 0~1 综合质量分，用于候选帧排序 */
+  score: number;
+  /** 平均亮度（0~1） */
+  brightness: number;
+  /** 对比度标准差（0~1） */
+  contrast: number;
+  /** 相邻像素梯度均值（0~1），反映细节/清晰度 */
+  detail: number;
+  accepted: boolean;
+  reason: FrameQualityReason;
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * 评估单帧画面质量（纯函数，输入为 0~255 的亮度采样网格）
+ * 过滤明显黑屏、过曝、纯色空白与低细节画面；对正常界面/实拍/白板画面保持通过。
+ */
+export function analyzeFrameQuality(
+  luma: ArrayLike<number>,
+  width: number,
+  height: number
+): FrameQualityStats {
+  const count = Math.max(0, Math.floor(width) * Math.floor(height));
+  if (count <= 0 || !luma || luma.length < count) {
+    return {
+      score: 0,
+      brightness: 0,
+      contrast: 0,
+      detail: 0,
+      accepted: false,
+      reason: "blank",
+    };
+  }
+
+  let sum = 0;
+  for (let index = 0; index < count; index += 1) {
+    sum += luma[index];
+  }
+  const mean = sum / count;
+  let variance = 0;
+  for (let index = 0; index < count; index += 1) {
+    const diff = luma[index] - mean;
+    variance += diff * diff;
+  }
+  variance /= count;
+
+  let edgeSum = 0;
+  let edgeCount = 0;
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  for (let y = 0; y < h; y += 1) {
+    const row = y * w;
+    for (let x = 0; x < w - 1; x += 1) {
+      edgeSum += Math.abs(luma[row + x + 1] - luma[row + x]);
+      edgeCount += 1;
+    }
+  }
+
+  const brightness = clamp01(mean / 255);
+  const contrast = clamp01(Math.sqrt(variance) / 255);
+  const detail = edgeCount > 0 ? clamp01(edgeSum / edgeCount / 255) : 0;
+
+  let reason: FrameQualityReason = "ok";
+  if (brightness < 0.05) reason = "dark";
+  else if (brightness > 0.985 && contrast < 0.02) reason = "overexposed";
+  else if (contrast < 0.012) reason = "blank";
+  else if (detail < 0.0025) reason = "low-detail";
+
+  const brightnessScore = clamp01(1 - Math.abs(brightness - 0.55) * 1.4);
+  const contrastScore = clamp01(contrast / 0.2);
+  const detailScore = clamp01(detail / 0.1);
+  const score = Number(
+    (
+      0.3 * brightnessScore +
+      0.35 * contrastScore +
+      0.35 * detailScore
+    ).toFixed(3)
+  );
+
+  return {
+    score,
+    brightness: Number(brightness.toFixed(3)),
+    contrast: Number(contrast.toFixed(3)),
+    detail: Number(detail.toFixed(4)),
+    accepted: reason === "ok",
+    reason,
+  };
 }
 
 export const MAX_MEDIA_SIZE_BYTES = 20 * 1024 * 1024;
@@ -118,6 +234,12 @@ export function buildMediaPromptContext(media: MediaAttachment | null | undefine
         ? `已抽取 ${count} 帧关键帧作为参考图，由视觉模型理解画面内容`
         : "未抽取到关键帧，仅使用视频元数据"
     );
+    if (media.skippedFrames && media.skippedFrames > 0) {
+      lines.push(`已自动过滤 ${media.skippedFrames} 帧低质量画面（黑屏/过曝/低细节）`);
+    }
+    if (typeof media.avgFrameQuality === "number" && media.avgFrameQuality > 0) {
+      lines.push(`关键帧平均质量分：${(media.avgFrameQuality * 100).toFixed(0)}%`);
+    }
     if (media.summary?.trim()) lines.push(`视频内容摘要：${media.summary.trim()}`);
   } else {
     const transcript = normalizeTranscript(media.transcript ?? "");

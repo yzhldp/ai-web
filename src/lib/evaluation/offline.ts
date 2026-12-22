@@ -26,6 +26,16 @@ import {
   shouldTriggerRevision,
 } from "@/lib/agent/revision";
 import type { AgentDecision, QualityReport } from "@/lib/agent/types";
+import {
+  analyzeFrameQuality,
+  buildMediaPromptContext,
+  buildVideoFrameTimestamps,
+  detectMediaKind,
+  isValidMediaAttachment,
+  normalizeTranscript,
+  parseTranscriptionResponse,
+  type MediaAttachment,
+} from "@/lib/multimodal/media";
 
 export interface SafetyBenchmark {
   caseCount: number;
@@ -998,10 +1008,193 @@ export function runRevisionBenchmark(): RevisionBenchmark {
   };
 }
 
+export interface MediaBenchmarkCase {
+  name: string;
+  category: "video" | "frame" | "audio" | "context";
+  passed: boolean;
+}
+
+export interface MediaBenchmark {
+  caseCount: number;
+  videoSamplingAccuracy: number;
+  frameQualityAccuracy: number;
+  audioTranscriptAccuracy: number;
+  contextAccuracy: number;
+  cases: MediaBenchmarkCase[];
+}
+
+function makePatternLuma(width: number, height: number): number[] {
+  const luma: number[] = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      luma.push(((x * 37 + y * 53) % 220) + 20);
+    }
+  }
+  return luma;
+}
+
+function makeFlatTransitionLuma(width: number, height: number): number[] {
+  const luma: number[] = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      luma.push(x < width / 2 ? 120 : 130);
+    }
+  }
+  return luma;
+}
+
+/** 运行音视频素材离线基准：抽帧、帧质量过滤、转写解析与上下文校验 */
+export function runMediaBenchmark(): MediaBenchmark {
+  const cases: MediaBenchmarkCase[] = [];
+  const add = (
+    name: string,
+    category: MediaBenchmarkCase["category"],
+    passed: boolean
+  ) => {
+    cases.push({ name, category, passed });
+  };
+
+  // 视频抽帧采样
+  const shortPoints = buildVideoFrameTimestamps(0, 4);
+  add("超短视频帧回退", "video", shortPoints.length === 1 && shortPoints[0] === 0);
+  const midPoints = buildVideoFrameTimestamps(100, 4);
+  add(
+    "常规视频均匀采样",
+    "video",
+    midPoints.length === 4 &&
+      midPoints[0] === 12.5 &&
+      midPoints[2] === 62.5 &&
+      midPoints[3] === 87.5
+  );
+  const longPoints = buildVideoFrameTimestamps(3600, 6);
+  add(
+    "长视频六帧采样",
+    "video",
+    longPoints.length === 6 &&
+      longPoints.every((point) => point > 0 && point < 3600)
+  );
+
+  // 帧质量筛选
+  const w = 64;
+  const h = 32;
+  const dark = analyzeFrameQuality(new Array(w * h).fill(4), w, h);
+  add("黑屏帧过滤", "frame", !dark.accepted && dark.reason === "dark");
+  const white = analyzeFrameQuality(new Array(w * h).fill(255), w, h);
+  add(
+    "过曝帧过滤",
+    "frame",
+    !white.accepted && white.reason === "overexposed"
+  );
+  const blank = analyzeFrameQuality(new Array(w * h).fill(128), w, h);
+  add("纯色空白帧过滤", "frame", !blank.accepted && blank.reason === "blank");
+  const lowDetail = analyzeFrameQuality(
+    makeFlatTransitionLuma(w, h),
+    w,
+    h
+  );
+  add(
+    "低细节帧过滤",
+    "frame",
+    !lowDetail.accepted && lowDetail.reason === "low-detail"
+  );
+  const good = analyzeFrameQuality(makePatternLuma(w, h), w, h);
+  add("正常画面通过", "frame", good.accepted && good.score > 0.3);
+
+  // 音频转写解析与长度保护
+  const parsed = parseTranscriptionResponse({
+    text: "  [00:01] 校园活动报名工具  ",
+  });
+  add("时间戳清理与解析", "audio", parsed === "校园活动报名工具");
+  add(
+    "transcript 别名解析",
+    "audio",
+    parseTranscriptionResponse({ transcript: "语音需求描述" }) ===
+      "语音需求描述"
+  );
+  add("空转写降级", "audio", parseTranscriptionResponse({}) === null);
+  add(
+    "超长转写裁剪",
+    "audio",
+    normalizeTranscript("a".repeat(9000)).length === 8000
+  );
+
+  // 上下文组装与元数据合法性
+  const video: MediaAttachment = {
+    kind: "video",
+    fileName: "demo.mp4",
+    mimeType: "video/mp4",
+    durationSec: 360,
+    frameCount: 4,
+    candidateFrames: 6,
+    skippedFrames: 2,
+    avgFrameQuality: 0.82,
+  };
+  const videoContext = buildMediaPromptContext(video);
+  add(
+    "视频质量上下文注入",
+    "context",
+    videoContext.includes("已自动过滤 2 帧低质量画面") &&
+      videoContext.includes("关键帧平均质量分：82%")
+  );
+  const audio: MediaAttachment = {
+    kind: "audio",
+    fileName: "memo.webm",
+    mimeType: "audio/webm",
+    durationSec: 30,
+    transcript: "我想做一个校园二手书交易小程序",
+  };
+  const audioContext = buildMediaPromptContext(audio);
+  add(
+    "音频转写上下文注入",
+    "context",
+    audioContext.includes("音频转写文本") &&
+      audioContext.includes("校园二手书交易小程序")
+  );
+  add(
+    "未转写音频降级上下文",
+    "context",
+    buildMediaPromptContext({ ...audio, transcript: "" }).includes(
+      "音频尚未转写"
+    )
+  );
+  add(
+    "媒体类型识别",
+    "context",
+    detectMediaKind("video/mp4") === "video" &&
+      detectMediaKind("demo.m4a") === "audio" &&
+      detectMediaKind("image/png") === null
+  );
+  add(
+    "媒体元数据边界校验",
+    "context",
+    isValidMediaAttachment(video) &&
+      !isValidMediaAttachment({ ...video, durationSec: 1000 }) &&
+      !isValidMediaAttachment({ ...video, sizeBytes: 25 * 1024 * 1024 })
+  );
+
+  const accuracy = (category: MediaBenchmarkCase["category"]) => {
+    const inCategory = cases.filter((item) => item.category === category);
+    return ratio(
+      inCategory.filter((item) => item.passed).length,
+      inCategory.length
+    );
+  };
+
+  return {
+    caseCount: cases.length,
+    videoSamplingAccuracy: accuracy("video"),
+    frameQualityAccuracy: accuracy("frame"),
+    audioTranscriptAccuracy: accuracy("audio"),
+    contextAccuracy: accuracy("context"),
+    cases,
+  };
+}
+
 export interface OfflineBenchmarkReport {
   generatedAt: string;
   safety: SafetyBenchmark;
   multimodal: MultimodalBenchmark;
+  media: MediaBenchmark;
   strategy: StrategyBenchmark;
   revision: RevisionBenchmark;
   note: string;
@@ -1013,8 +1206,9 @@ export function runOfflineBenchmark(): OfflineBenchmarkReport {
     generatedAt: new Date().toISOString(),
     safety: runSafetyBenchmark(),
     multimodal: runMultimodalBenchmark(),
+    media: runMediaBenchmark(),
     strategy: runStrategyBenchmark(),
     revision: runRevisionBenchmark(),
-    note: "内置离线样例集，覆盖安全策略、多模态解析、Agent 决策与 Critic 自修订守卫；零外部模型调用、可随时复现，仅作为开发期回归证据，不等同于真实用户验证。",
+    note: "内置离线样例集，覆盖安全策略、多模态解析、音视频素材、Agent 决策与 Critic 自修订守卫；零外部模型调用、可随时复现，仅作为开发期回归证据，不等同于真实用户验证。",
   };
 }

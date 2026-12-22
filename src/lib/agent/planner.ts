@@ -14,6 +14,10 @@ import {
 } from "@/lib/multimodal/insight";
 import { analyzeImageDataUrl } from "@/lib/multimodal/vision";
 import {
+  buildMediaPromptContext,
+  type MediaAttachment,
+} from "@/lib/multimodal/media";
+import {
   generateJSONWithFailover,
   generateTextWithFailover,
   streamTextWithFailover,
@@ -85,6 +89,8 @@ export interface RunAgentInput {
   idea: string;
   deep: boolean;
   imageDataUrl?: string | null;
+  /** 音频 / 视频素材元数据（视频关键帧故事板通过 imageDataUrl 传入） */
+  media?: MediaAttachment | null;
   /** 客户端断连信号，用于中止模型调用 */
   signal?: AbortSignal;
   /** generate：新建方案；iterate：基于当前方案迭代 */
@@ -196,6 +202,7 @@ function summarizeToolResult(name: string, result: unknown): string {
 async function analyzeRequirements(
   input: RunAgentInput,
   imageInsight: string | null,
+  mediaContext: string | null,
   warnings: string[],
   providers: ModelProvider[]
 ): Promise<{ analysis: PlanAnalysis; usage: AgentUsage; attempts: ProviderAttempt[] }> {
@@ -209,7 +216,7 @@ async function analyzeRequirements(
       signal: input.signal,
       providers,
       preferredProvider: input.preferredProvider,
-      prompt: `${buildAnalysisPrompt({ ...input, imageInsight })}
+      prompt: `${buildAnalysisPrompt({ ...input, imageInsight, mediaContext })}
 
 只输出一个 JSON 对象，不要输出解释、Markdown 代码围栏或其他文字。JSON 字段必须包含：summary、domain、targetUsers、painPoints、keyFeatures、constraints、keywords。`,
     });
@@ -218,7 +225,14 @@ async function analyzeRequirements(
   } catch (error) {
     warnings.push("需求解析模型调用失败，已使用本地启发式解析。");
     console.warn("[agent] analysis fallback:", error);
-    return { analysis: heuristicAnalysis(input), usage, attempts: [] };
+    return {
+      analysis: heuristicAnalysis({
+        ...input,
+        idea: mediaContext ? `${input.idea}\n${mediaContext}` : input.idea,
+      }),
+      usage,
+      attempts: [],
+    };
   }
 }
 
@@ -433,6 +447,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
 
   const startedAt = Date.now();
   const warnings: string[] = [];
+  const mediaContext = input.media ? buildMediaPromptContext(input.media) : null;
+  if (input.media?.kind === "audio" && !input.media.transcript?.trim()) {
+    warnings.push(
+      "音频素材未包含转写文本，已仅使用时长与文件名信息；可补充转写内容后重新生成。"
+    );
+  }
   const safetyFlags: string[] = [];
   const allAttempts: ProviderAttempt[] = [];
   const usage = emptyUsage();
@@ -451,6 +471,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     context: input.context,
     deep,
     hasImage: Boolean(input.imageDataUrl),
+    hasMedia: Boolean(input.media),
     tavilyConfigured: Boolean(process.env.TAVILY_API_KEY),
   });
   emit({ type: "decision", decision });
@@ -517,13 +538,22 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   stageStart("analyze", deep ? "提取领域、目标用户、核心功能与检索关键词" : "快速模式：本地解析需求");
   let analysis: PlanAnalysis;
   if (deep) {
-    const analyzed = await analyzeRequirements(input, imageInsight, warnings, providers);
+    const analyzed = await analyzeRequirements(
+      input,
+      imageInsight,
+      mediaContext,
+      warnings,
+      providers
+    );
     analysis = analyzed.analysis;
     addUsage(usage, analyzed.usage);
     countFailures(analyzed.attempts);
     allAttempts.push(...analyzed.attempts);
   } else {
-    analysis = heuristicAnalysis(input);
+    analysis = heuristicAnalysis({
+      ...input,
+      idea: mediaContext ? `${input.idea}\n${mediaContext}` : input.idea,
+    });
   }
   emit({ type: "analysis", analysis });
   stageEnd("analyze", analyzeStart, `${analysis.domain} · ${analysis.keyFeatures.length} 项核心功能`);
@@ -539,6 +569,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     input.painPoint,
     input.demand,
     input.idea,
+    mediaContext,
     input.instruction,
     input.context?.slice(0, 1500),
   ]
@@ -661,6 +692,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     sources,
     tools,
     imageInsight,
+    mediaContext,
   });
 
   let fullContent = "";

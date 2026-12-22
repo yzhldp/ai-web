@@ -17,6 +17,8 @@ export interface AgentStrategyInput {
   context?: string;
   deep: boolean;
   hasImage?: boolean;
+  /** 是否附带音频 / 视频素材上下文 */
+  hasMedia?: boolean;
   tavilyConfigured?: boolean;
 }
 
@@ -48,6 +50,7 @@ export function decideAgentStrategy(input: AgentStrategyInput): AgentDecision {
   if ((input.idea?.trim().length ?? 0) >= 24) score += 1;
   if (input.mode === "business") score += 1;
   if (input.hasImage) score += 1;
+  if (input.hasMedia) score += 1;
   if (input.action === "iterate") score += 1;
   if (COMPLEXITY_HINT_PATTERN.test(raw)) score += 1;
   if (CONSTRAINT_HINT_PATTERN.test(raw)) score += 1;
@@ -89,6 +92,9 @@ export function decideAgentStrategy(input: AgentStrategyInput): AgentDecision {
   }
   if (input.hasImage) {
     reasons.push("检测到参考图，先执行多模态理解再解析需求");
+  }
+  if (input.hasMedia) {
+    reasons.push("检测到音视频素材，将结合关键帧与转写文本上下文解析需求");
   }
   if (webSearchEnabled) {
     reasons.push("检测到实时信息需求且已配置 Tavily，自主启用 web_search 联网检索");

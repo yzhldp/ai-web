@@ -23,6 +23,20 @@ export const agentRequestSchema = z.object({
     .refine((value) => value.startsWith("data:image/"), "参考图格式不正确")
     .nullable()
     .optional(),
+  /** 音频 / 视频素材元数据（视频关键帧复用 image 字段上传故事板） */
+  media: z
+    .object({
+      kind: z.enum(["audio", "video"]),
+      fileName: z.string().min(1).max(200),
+      mimeType: z.string().min(1).max(100),
+      durationSec: z.number().min(0).max(900).default(0),
+      frameCount: z.number().int().min(0).max(6).optional(),
+      transcript: z.string().max(8000).optional(),
+      summary: z.string().max(1000).optional(),
+      sizeBytes: z.number().int().min(0).max(20 * 1024 * 1024).optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type AgentRequest = z.infer<typeof agentRequestSchema>;

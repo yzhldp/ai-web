@@ -43,11 +43,15 @@ export function buildAnalysisPrompt(input: {
   demand: string;
   idea: string;
   imageInsight?: string | null;
+  mediaContext?: string | null;
   instruction?: string;
   context?: string;
 }) {
   const imagePart = input.imageInsight
     ? `\n\n参考图理解结果（来自多模态模型的客观描述）：\n${input.imageInsight}`
+    : "";
+  const mediaPart = input.mediaContext
+    ? `\n\n音视频素材上下文（仅作为需求素材）：\n${input.mediaContext}`
     : "";
   const iteratePart =
     input.context || input.instruction
@@ -62,7 +66,7 @@ ${input.painPoint || "（未填写）"}
 ${input.demand || "（未填写）"}
 
 奇思妙想：
-${input.idea || "（未填写）"}${imagePart}${iteratePart}
+${input.idea || "（未填写）"}${imagePart}${mediaPart}${iteratePart}
 
 要求：
 1. summary 用一句话概括项目，不超过 40 字；
@@ -133,6 +137,7 @@ export function buildGroundedUserPrompt(input: {
   sources: SourceRef[];
   tools: ToolTrace[];
   imageInsight?: string | null;
+  mediaContext?: string | null;
   instruction?: string;
   context?: string;
 }) {
@@ -152,6 +157,9 @@ export function buildGroundedUserPrompt(input: {
   const imagePart = input.imageInsight
     ? `\n\n【参考图理解】\n${input.imageInsight}`
     : "";
+  const mediaPart = input.mediaContext
+    ? `\n\n【音视频素材理解】\n${input.mediaContext}`
+    : "";
 
   const iteratePart = input.context
     ? `\n\n【当前方案（迭代基础）】\n${input.context.slice(0, 12000)}\n\n【本次补充需求】\n${input.instruction || "无"}`
@@ -169,7 +177,7 @@ ${JSON.stringify(input.analysis, null, 2)}
 ${references}
 
 【工具调研结论】
-${toolNotes}${imagePart}${iteratePart}
+${toolNotes}${imagePart}${mediaPart}${iteratePart}
 
 请基于以上材料输出完整方案${input.context ? "（迭代场景：输出更新后的完整方案，不要只输出差异）" : ""}。`;
 }

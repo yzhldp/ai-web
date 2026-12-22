@@ -1,9 +1,12 @@
 "use client";
 
-import type {
-  ComponentType,
-  Dispatch,
-  SetStateAction,
+import {
+  useEffect,
+  useState,
+  type ComponentType,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
 } from "react";
 import { motion } from "framer-motion";
 import {
@@ -21,7 +24,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiKeyPanel } from "@/components/api-key-panel";
 import { VoiceInputButton } from "@/components/voice-input-button";
+import { MediaInput } from "@/components/media-input";
 import { useLanguage } from "@/components/language-provider";
+import type { MediaAttachment } from "@/lib/multimodal/media";
 
 export interface ProviderOption {
   id: string;
@@ -60,6 +65,11 @@ export interface PlanInputPanelProps {
   setIdea: Dispatch<SetStateAction<string>>;
   image: string | null;
   setImage: Dispatch<SetStateAction<string | null>>;
+  media: MediaAttachment | null;
+  mediaLoading: boolean;
+  handleMediaFile: (file: File | undefined) => Promise<void> | void;
+  handleMediaTranscriptChange: (text: string) => void;
+  handleRemoveMedia: () => void;
   deep: boolean;
   setDeep: Dispatch<SetStateAction<boolean>>;
   generating: boolean;
@@ -85,6 +95,11 @@ export function PlanInputPanel({
   setIdea,
   image,
   setImage,
+  media,
+  mediaLoading,
+  handleMediaFile,
+  handleMediaTranscriptChange,
+  handleRemoveMedia,
   deep,
   setDeep,
   generating,
@@ -99,6 +114,33 @@ export function PlanInputPanel({
 }: PlanInputPanelProps) {
   const { t } = useLanguage();
   const Icon = config.icon;
+  const [showGuide, setShowGuide] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem("workspace-quick-guide-dismissed")) {
+        setShowGuide(true);
+      }
+    } catch {
+      // 隐私模式下 localStorage 不可用时默认不展示引导
+    }
+  }, []);
+
+  function dismissGuide() {
+    setShowGuide(false);
+    try {
+      window.localStorage.setItem("workspace-quick-guide-dismissed", "1");
+    } catch {
+      // 忽略存储异常
+    }
+  }
+
+  function handleShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !generating) {
+      event.preventDefault();
+      onGenerate();
+    }
+  }
 
   function fillSample() {
     setPainPoint(t(config.sample.painPoint));
@@ -132,6 +174,39 @@ export function PlanInputPanel({
         </button>
       </div>
 
+      {showGuide && (
+        <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
+          <div className="flex items-start justify-between gap-2">
+            <p className="flex items-center gap-1.5 font-semibold text-primary">
+              <Sparkles className="h-3.5 w-3.5" />
+              {t("3 步快速开始")}
+            </p>
+            <button
+              type="button"
+              onClick={dismissGuide}
+              aria-label={t("关闭快速引导")}
+              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <ol className="mt-2 grid gap-1.5 text-[11px] leading-relaxed text-muted-foreground sm:grid-cols-3">
+            <li className="flex gap-1.5">
+              <span className="font-bold text-primary">1.</span>
+              {t("填写痛点、需求与想法，或语音输入 / 上传音视频素材")}
+            </li>
+            <li className="flex gap-1.5">
+              <span className="font-bold text-primary">2.</span>
+              {t("可选上传参考图，视频会自动抽取关键帧故事板")}
+            </li>
+            <li className="flex gap-1.5">
+              <span className="font-bold text-primary">3.</span>
+              {t("选择深度模式并点击创新合成，支持 Ctrl/⌘ + Enter")}
+            </li>
+          </ol>
+        </div>
+      )}
+
       <div className="space-y-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -151,6 +226,7 @@ export function PlanInputPanel({
             placeholder={t("你遇到了什么困扰或问题？")}
             value={painPoint}
             onChange={(e) => setPainPoint(e.target.value)}
+            onKeyDown={handleShortcut}
           />
         </div>
         <div className="space-y-2">
@@ -171,6 +247,7 @@ export function PlanInputPanel({
             placeholder={t("你希望实现什么功能或目标？")}
             value={demand}
             onChange={(e) => setDemand(e.target.value)}
+            onKeyDown={handleShortcut}
           />
         </div>
         <div className="space-y-2">
@@ -191,6 +268,7 @@ export function PlanInputPanel({
             placeholder={t("你有哪些天马行空的想法？")}
             value={idea}
             onChange={(e) => setIdea(e.target.value)}
+            onKeyDown={handleShortcut}
           />
         </div>
 
@@ -242,6 +320,15 @@ export function PlanInputPanel({
           )}
         </div>
 
+        {/* 音频 / 视频素材 */}
+        <MediaInput
+          media={media}
+          loading={mediaLoading}
+          onSelectFile={handleMediaFile}
+          onTranscriptChange={handleMediaTranscriptChange}
+          onRemove={handleRemoveMedia}
+        />
+
         {/* 深度模式开关 */}
         <button
           type="button"
@@ -272,6 +359,7 @@ export function PlanInputPanel({
 
         <Button
           onClick={generating ? onStop : onGenerate}
+          title={t("快捷键：Ctrl/⌘ + Enter")}
           className={`w-full gap-2 ${
             generating
               ? "bg-muted-foreground text-white"
@@ -290,6 +378,9 @@ export function PlanInputPanel({
             </>
           )}
         </Button>
+        <p className="text-right text-[10px] text-muted-foreground">
+          {t("快捷键")}：Ctrl/⌘ + Enter
+        </p>
 
         {/* 工作台内嵌 BYOK：与左下角悬浮面板同一套能力 */}
         <details className="group rounded-lg border bg-muted/20">

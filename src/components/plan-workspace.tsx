@@ -22,6 +22,16 @@ import { CommentSection } from "@/components/comment-section";
 import { readSSE } from "@/lib/sse";
 import { compressImageFile } from "@/lib/image";
 import {
+  detectMediaKind,
+  MAX_MEDIA_SIZE_BYTES,
+  type MediaAttachment,
+} from "@/lib/multimodal/media";
+import {
+  extractVideoStoryboard,
+  readFileAsDataUrl,
+  readMediaDuration,
+} from "@/lib/multimodal/media-client";
+import {
   AgentTimeline,
   createInitialStages,
   type StageView,
@@ -157,6 +167,8 @@ export function PlanWorkspace({
   const [demand, setDemand] = useState(() => initialPlan?.demand ?? "");
   const [idea, setIdea] = useState(() => initialPlan?.idea ?? "");
   const [image, setImage] = useState<string | null>(null);
+  const [media, setMedia] = useState<MediaAttachment | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
   const [deep, setDeep] = useState(true);
 
   // 模型选择：auto 表示按服务器优先级自动路由
@@ -351,7 +363,7 @@ export function PlanWorkspace({
             imageInsight: data.imageAnalysis
               ? JSON.stringify(data.imageAnalysis)
               : data.imageInsight ?? undefined,
-            hasImage: Boolean(image),
+            hasImage: Boolean(image || media),
           }),
         });
         const payload = (await res.json().catch(() => null)) as {
@@ -369,7 +381,7 @@ export function PlanWorkspace({
         toast.error(err instanceof Error ? err.message : t("方案保存失败"));
       }
     },
-    [mode, painPoint, demand, idea, image, t]
+    [mode, painPoint, demand, idea, image, media, t]
   );
 
   /** 迭代完成后更新方案内容与全部 AI 元数据 */
@@ -591,6 +603,7 @@ export function PlanWorkspace({
           context: params.context ?? "",
           deep,
           image: isIterate ? null : image,
+          media: media ?? null,
           preferredProvider: providerChoice,
         }),
       });
@@ -690,9 +703,103 @@ export function PlanWorkspace({
     try {
       const dataUrl = await compressImageFile(file, { maxSide: 1280, quality: 0.82 });
       setImage(dataUrl);
+      setMedia((prev) => (prev?.kind === "video" ? null : prev));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("图片处理失败"));
     }
+  }
+
+  /** 音频 / 视频上传：视频抽取关键帧故事板，音频调用可选转写服务并允许手动编辑 */
+  async function handleMediaFile(file: File | undefined) {
+    if (!file) return;
+    const kind = detectMediaKind(file.type || file.name);
+    if (!kind) {
+      toast.error(t("请上传音频或视频文件"));
+      return;
+    }
+    if (file.size > MAX_MEDIA_SIZE_BYTES) {
+      toast.error(t("音视频文件不能超过 20MB"));
+      return;
+    }
+    setMediaLoading(true);
+    try {
+      if (kind === "video") {
+        const storyboard = await extractVideoStoryboard(file, {
+          maxFrames: 4,
+          cellWidth: 640,
+          quality: 0.78,
+        });
+        setImage(storyboard.dataUrl);
+        setMedia({
+          kind: "video",
+          fileName: file.name,
+          mimeType: file.type || "video/mp4",
+          durationSec: storyboard.durationSec,
+          frameCount: storyboard.frameCount,
+          sizeBytes: file.size,
+        });
+        toast.success(
+          t("已抽取 {count} 帧关键帧并生成参考图", { count: storyboard.frameCount })
+        );
+      } else {
+        let durationSec = 0;
+        try {
+          durationSec = await readMediaDuration(file, "audio");
+        } catch {
+          durationSec = 0;
+        }
+        let transcript = "";
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          const response = await fetch("/api/media/transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              dataUrl,
+              fileName: file.name,
+              mimeType: file.type || "audio/webm",
+            }),
+          });
+          const data = (await response.json().catch(() => null)) as {
+            text?: string;
+            error?: string;
+          } | null;
+          if (response.ok && data?.text) {
+            transcript = data.text;
+            toast.success(t("音频转写完成"));
+          } else {
+            toast.info(
+              data?.error || t("未能自动转写音频，可手动填写转写文本")
+            );
+          }
+        } catch {
+          toast.info(t("未能自动转写音频，可手动填写转写文本"));
+        }
+        setMedia({
+          kind: "audio",
+          fileName: file.name,
+          mimeType: file.type || "audio/webm",
+          durationSec,
+          transcript,
+          sizeBytes: file.size,
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("音视频处理失败"));
+    } finally {
+      setMediaLoading(false);
+    }
+  }
+
+  function handleMediaTranscriptChange(text: string) {
+    setMedia((prev) => (prev ? { ...prev, transcript: text } : prev));
+  }
+
+  function handleRemoveMedia() {
+    if (media?.kind === "video" && image) {
+      setImage(null);
+    }
+    setMedia(null);
   }
 
   const hasResult = Boolean(content || analysis || sources.length || quality);
@@ -730,6 +837,11 @@ export function PlanWorkspace({
           setIdea={setIdea}
           image={image}
           setImage={setImage}
+          media={media}
+          mediaLoading={mediaLoading}
+          handleMediaFile={handleMediaFile}
+          handleMediaTranscriptChange={handleMediaTranscriptChange}
+          handleRemoveMedia={handleRemoveMedia}
           deep={deep}
           setDeep={setDeep}
           generating={generating}

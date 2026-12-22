@@ -72,12 +72,14 @@ export async function POST(request: Request) {
     return jsonError("迭代需要提供当前方案上下文", 400);
   }
 
-  // 输入安全审查（违法违规 / 提示词注入）
+  // 输入安全审查（违法违规 / 提示词注入，含音视频转写文本）
   const safety = inspectInput([
     input.painPoint,
     input.demand,
     input.idea,
     input.instruction,
+    input.media?.transcript ?? "",
+    input.media?.summary ?? "",
   ]);
   if (!safety.allowed) {
     await writeAudit({
@@ -137,6 +139,7 @@ export async function POST(request: Request) {
           context: input.context,
           deep: input.deep,
           imageDataUrl: input.image ?? null,
+          media: input.media ?? null,
           preferredProvider: input.preferredProvider,
           signal: abortController.signal,
           emit: send,

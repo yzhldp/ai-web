@@ -1,5 +1,8 @@
 ﻿# 无需 Docker：一键本地运行（Windows PowerShell）
 # 用法：右键「使用 PowerShell 运行」，或在仓库根目录执行  powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1
+# 加 -Rebuild 可强制重新构建；默认源码未变化时复用已有 .next 构建，避免重复构建清理文件
+
+param([switch]$Rebuild)
 
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -71,8 +74,22 @@ if ((Get-EnvValue "SEED_DEMO_DATA") -ne "false") {
   & node prisma/ensure-test-account.mjs
 }
 if ($LASTEXITCODE -ne 0) { throw "测试账号初始化失败" }
-& npx --yes pnpm@10.5.2 build
-if ($LASTEXITCODE -ne 0) { throw "构建失败" }
+$buildStamp = ".next\BUILD_ID"
+$needsBuild = $Rebuild -or -not (Test-Path $buildStamp)
+if (-not $needsBuild) {
+  $stampTime = (Get-Item $buildStamp).LastWriteTime
+  $watchPaths = @("src", "prisma", "public", "next.config.mjs", "package.json", "tailwind.config.cjs", "postcss.config.mjs", "tsconfig.json")
+  $newerFile = Get-ChildItem $watchPaths -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notmatch '\\node_modules\\' -and $_.LastWriteTime -gt $stampTime } |
+    Select-Object -First 1
+  if ($newerFile) { $needsBuild = $true }
+}
+if ($needsBuild) {
+  & npx --yes pnpm@10.5.2 build
+  if ($LASTEXITCODE -ne 0) { throw "构建失败" }
+} else {
+  Write-Host "      检测到现有构建已是最新，跳过重新构建（需要强制重建请加 -Rebuild）" -ForegroundColor DarkGray
+}
 
 # 4. 启动
 Write-Host "[4/4] 启动服务： http://localhost:3000" -ForegroundColor Green

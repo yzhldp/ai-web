@@ -1,6 +1,7 @@
 #!/bin/sh
 # 无需 Docker：一键本地运行（macOS / Linux）
-# 用法：sh scripts/start-local.sh
+# 用法：sh scripts/start-local.sh [--rebuild]
+# 默认源码未变化时复用已有 .next 构建；加 --rebuild 强制重新构建
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -47,7 +48,17 @@ if [ "$SEED_FLAG" != "false" ]; then
 else
   node prisma/ensure-test-account.mjs
 fi
-npx --yes pnpm@10.5.2 build
+NEEDS_BUILD=0
+if [ "${1:-}" = "--rebuild" ] || [ ! -f .next/BUILD_ID ]; then
+  NEEDS_BUILD=1
+elif [ -n "$(find src prisma public next.config.mjs package.json tailwind.config.cjs postcss.config.mjs tsconfig.json -type f -newer .next/BUILD_ID 2>/dev/null | head -n 1)" ]; then
+  NEEDS_BUILD=1
+fi
+if [ "$NEEDS_BUILD" = "1" ]; then
+  npx --yes pnpm@10.5.2 build
+else
+  echo "      检测到现有构建已是最新，跳过重新构建（需要强制重建请加 --rebuild）"
+fi
 
 echo "[4/4] 启动服务： http://localhost:3000  （Ctrl+C 停止）"
 PORT=3000 npx --yes pnpm@10.5.2 start

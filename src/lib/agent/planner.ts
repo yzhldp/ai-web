@@ -529,7 +529,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         durationMs: Date.now() - imageStart,
       });
     } else {
-      warnings.push("未配置 VISION_MODEL，参考图已忽略。多模态能力需在环境变量中配置视觉模型。");
+      warnings.push("未配置视觉模型，参考图已忽略。可配置 VISION_MODEL 或通义 / 智谱密钥启用多模态理解。");
     }
   }
 

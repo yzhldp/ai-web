@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
+import { FloatingAssistant } from "@/components/floating-assistant";
 import { GlobalApiKeyButton } from "@/components/global-api-key";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LanguageProvider } from "@/components/language-provider";
@@ -40,6 +41,8 @@ export default async function RootLayout({
         <ThemeProvider>
           <LanguageProvider initialLang={lang}>
             {children}
+            {/* 每个页面都可见的悬浮助手「点子」 */}
+            <FloatingAssistant />
             {/* 每个页面都可见的自带 API Key 配置入口 */}
             <GlobalApiKeyButton />
             {/* 全局 toast 提示 */}

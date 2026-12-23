@@ -9,12 +9,13 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Send, X } from "lucide-react";
+import { ImagePlus, Loader2, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { compressImageFile } from "@/lib/image";
 import {
   matchLocalIntent,
   OFFLINE_FALLBACK,
@@ -27,6 +28,8 @@ const BALL_SIZE = 64;
 const MARGIN = 16;
 const POSITION_KEY = "assistant-ball-position";
 const INTRO_KEY = "assistant-intro-seen";
+const SELECTION_LIMIT = 2000;
+const MAX_ASSISTANT_IMAGE_BYTES = 8 * 1024 * 1024;
 /** 轮播图等入口唤起助手时派发的窗口事件 */
 export const ASSISTANT_OPEN_EVENT = "assistant:open";
 
@@ -34,6 +37,15 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  /** 用户发送的图片缩略图 Data URL */
+  image?: string;
+}
+
+interface SelectionPromptState {
+  text: string;
+  x: number;
+  y: number;
+  truncated: boolean;
 }
 
 interface Position {
@@ -77,6 +89,11 @@ export function FloatingAssistant() {
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [aiOnline, setAiOnline] = useState<boolean | null>(null);
   const [showGreeting, setShowGreeting] = useState(false);
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [selectionContext, setSelectionContext] = useState<string | null>(null);
+  const [selectionPrompt, setSelectionPrompt] =
+    useState<SelectionPromptState | null>(null);
 
   const positionRef = useRef<Position | null>(null);
   const dragStartRef = useRef<
@@ -85,7 +102,11 @@ export function FloatingAssistant() {
   const draggingRef = useRef(false);
   const draggedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number; at: number } | null>(
+    null
+  );
 
   const dismissGreeting = useCallback(() => {
     setShowGreeting(false);
@@ -213,53 +234,216 @@ export function FloatingAssistant() {
     }
   }, [open]);
 
+  // 选中页面任意文字后，弹出「要问一下点子吗？」确认气泡；确认后填入对话框不自动发送
+  useEffect(() => {
+    let timer: number | undefined;
+
+    function handlePointerUp(event: PointerEvent) {
+      lastPointerRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        at: Date.now(),
+      };
+    }
+
+    function clearPrompt() {
+      setSelectionPrompt(null);
+    }
+
+    function evaluateSelection() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+          setSelectionPrompt(null);
+          return;
+        }
+        const rawText = selection.toString().trim();
+        if (rawText.length < 2) {
+          setSelectionPrompt(null);
+          return;
+        }
+        const range = selection.getRangeAt(0);
+        const ancestor = range.commonAncestorContainer;
+        const element =
+          ancestor.nodeType === 1
+            ? (ancestor as Element)
+            : ancestor.parentElement;
+        if (
+          element?.closest("[data-assistant-root]") ||
+          element?.closest("[data-selection-prompt]") ||
+          element?.closest("input, textarea, [contenteditable='true']")
+        ) {
+          setSelectionPrompt(null);
+          return;
+        }
+        const rect = range.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) {
+          setSelectionPrompt(null);
+          return;
+        }
+        const pointer =
+          lastPointerRef.current && Date.now() - lastPointerRef.current.at < 1800
+            ? lastPointerRef.current
+            : null;
+        const anchorX = pointer?.x ?? rect.left + Math.min(rect.width / 2, 160);
+        const anchorY = pointer?.y ?? rect.bottom;
+        const x = clamp(
+          anchorX,
+          140,
+          Math.max(140, window.innerWidth - 140)
+        );
+        const y =
+          anchorY + 14 > window.innerHeight - 64
+            ? Math.max(8, anchorY - 56)
+            : anchorY + 14;
+        setSelectionPrompt({
+          text: rawText.slice(0, SELECTION_LIMIT),
+          x,
+          y,
+          truncated: rawText.length > SELECTION_LIMIT,
+        });
+      }, 120);
+    }
+
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("selectionchange", evaluateSelection);
+    window.addEventListener("resize", clearPrompt);
+    window.addEventListener("scroll", clearPrompt, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("selectionchange", evaluateSelection);
+      window.removeEventListener("resize", clearPrompt);
+      window.removeEventListener("scroll", clearPrompt, { capture: true });
+    };
+  }, []);
+
+  function handleAskSelection() {
+    if (!selectionPrompt) return;
+    const selected = selectionPrompt.text;
+    setSelectionPrompt(null);
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // 忽略选区清理异常
+    }
+    setOpen(true);
+    dismissGreeting();
+    setSelectionContext(selected);
+    setInput((previous) => {
+      const base = previous.trim();
+      const next = base ? `${base}\n${selected}` : selected;
+      return next.slice(0, SELECTION_LIMIT);
+    });
+    window.setTimeout(() => {
+      const element = inputRef.current;
+      if (element) {
+        element.focus();
+        const end = element.value.length;
+        element.setSelectionRange(end, end);
+      }
+    }, 220);
+    toast.success(t("已填入选中内容，可继续补充问题"));
+  }
+
+  async function handleAssistantImage(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error(t("请选择图片文件"));
+      return;
+    }
+    if (file.size > MAX_ASSISTANT_IMAGE_BYTES) {
+      toast.error(t("图片不能超过 8MB"));
+      return;
+    }
+    setImageLoading(true);
+    try {
+      const dataUrl = await compressImageFile(file, {
+        maxSide: 1024,
+        quality: 0.78,
+      });
+      setPendingImage(dataUrl);
+      setOpen(true);
+      dismissGreeting();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("图片处理失败"));
+    } finally {
+      setImageLoading(false);
+    }
+  }
+
+  function handleRemovePendingImage() {
+    setPendingImage(null);
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  }
+
   async function send(raw: string, matchText?: string) {
     const text = raw.trim();
-    if (!text || loading) return;
+    const image = pendingImage;
+    if ((!text && !image) || loading || imageLoading) return;
 
+    const effectiveText = text || t("请帮我识别这张图片");
+    const fromSelection = Boolean(
+      selectionContext && text.includes(selectionContext)
+    );
     const history = messages.slice(-6).map((item) => ({
       role: item.role,
       content: item.content,
     }));
+    setSelectionContext(null);
     setInput("");
+    setPendingImage(null);
+    if (imageInputRef.current) imageInputRef.current.value = "";
     setMessages((previous) => [
       ...previous,
-      { id: makeId(), role: "user", content: text },
+      {
+        id: makeId(),
+        role: "user",
+        content: effectiveText,
+        image: image ?? undefined,
+      },
     ]);
 
-    // 1. 本地 FAQ / 页面跳转：不依赖 AI
-    const local = matchLocalIntent(matchText ?? text, { currentPath: pathname });
-    if (local) {
-      window.setTimeout(() => {
-        setMessages((previous) => [
-          ...previous,
-          { id: makeId(), role: "assistant", content: local.reply },
-        ]);
-      }, 220);
-
-      if (local.path && local.path !== pathname) {
+    // 1. 本地 FAQ / 页面跳转：不依赖 AI（携带图片或选中内容时交给 AI 理解上下文）
+    if (!image && !fromSelection) {
+      const local = matchLocalIntent(matchText ?? text, {
+        currentPath: pathname,
+      });
+      if (local) {
         window.setTimeout(() => {
-          router.push(local.path as string);
-          toast.success(
-            t("已为你打开「{label}」", {
-              label: resolveAssistantRoute(local.path)?.label ?? t("目标页面"),
-            })
-          );
-        }, 650);
+          setMessages((previous) => [
+            ...previous,
+            { id: makeId(), role: "assistant", content: local.reply },
+          ]);
+        }, 220);
+
+        if (local.path && local.path !== pathname) {
+          window.setTimeout(() => {
+            router.push(local.path as string);
+            toast.success(
+              t("已为你打开「{label}」", {
+                label:
+                  resolveAssistantRoute(local.path)?.label ?? t("目标页面"),
+              })
+            );
+          }, 650);
+        }
+        return;
       }
-      return;
     }
 
-    // 2. 未命中本地意图，再请求站内 AI 助手（附带最近对话与当前页面上下文）
+    // 2. 未命中本地意图，再请求站内 AI 助手（附带历史、当前页面与可选图片）
     setLoading(true);
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: text,
+          message: effectiveText,
           currentPath: pathname,
           history,
+          imageDataUrl: image ?? undefined,
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -539,6 +723,7 @@ export function FloatingAssistant() {
       <AnimatePresence>
         {open && (
           <motion.div
+            data-assistant-root="true"
             initial={{ opacity: 0, y: 14, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
@@ -610,12 +795,20 @@ export function FloatingAssistant() {
                     <AssistantAvatar className="mt-0.5 h-7 w-7 shrink-0" />
                   )}
                   <div
-                    className={`max-w-[80%] whitespace-pre-wrap rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                    className={`max-w-[82%] whitespace-pre-wrap rounded-xl px-3 py-2 text-xs leading-relaxed ${
                       message.role === "user"
                         ? "rounded-tr-sm bg-primary text-primary-foreground"
                         : "rounded-tl-sm bg-muted"
                     }`}
                   >
+                    {message.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={message.image}
+                        alt={t("已发送图片")}
+                        className="mb-1.5 max-h-40 w-auto max-w-full rounded-lg border border-white/20 object-contain"
+                      />
+                    )}
                     {message.content}
                   </div>
                 </div>
@@ -637,35 +830,149 @@ export function FloatingAssistant() {
                 event.preventDefault();
                 void send(input);
               }}
-              className="flex items-center gap-2 border-t p-3"
+              className="border-t p-3"
             >
-              <Input
-                ref={inputRef}
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder={t("问项目问题，或说「跳转到工具创新」")}
-                className="flex-1 text-xs"
-                maxLength={500}
-                aria-label={t("向点子提问")}
-              />
-              <Button
-                type="submit"
-                size="icon"
-                aria-label={t("发送消息")}
-                disabled={loading || !input.trim()}
-              >
-                <Send className="h-4 w-4" />
-              </Button>
+              {pendingImage && (
+                <div className="mb-2 flex items-center gap-2 rounded-lg border bg-muted/30 p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={pendingImage}
+                    alt={t("待发送图片预览")}
+                    className="h-14 w-14 shrink-0 rounded object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-[10px] leading-relaxed text-muted-foreground">
+                    <p className="font-medium text-foreground">
+                      {t("图片已添加，点子会先识别图片再回答")}
+                    </p>
+                    <p>{t("可以继续输入问题，或直接发送")}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("移除图片")}
+                    onClick={handleRemovePendingImage}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              <div className="flex items-end gap-2">
+                <label
+                  title={t("上传图片给点子识别")}
+                  className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md border bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary ${
+                    loading || imageLoading ? "pointer-events-none opacity-50" : ""
+                  }`}
+                >
+                  {imageLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-4 w-4" />
+                  )}
+                  <span className="sr-only">{t("上传图片给点子识别")}</span>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={loading || imageLoading}
+                    onChange={(event) => {
+                      void handleAssistantImage(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <Textarea
+                  ref={inputRef}
+                  rows={2}
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      void send(input);
+                    }
+                  }}
+                  onPaste={(event) => {
+                    const file = Array.from(event.clipboardData.files).find(
+                      (item) => item.type.startsWith("image/")
+                    );
+                    if (file) {
+                      event.preventDefault();
+                      void handleAssistantImage(file);
+                    }
+                  }}
+                  placeholder={t("问项目问题，上传图片，或选中页面文字问我")}
+                  className="max-h-24 min-h-[44px] flex-1 resize-none text-xs"
+                  maxLength={2000}
+                  aria-label={t("向点子提问")}
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  aria-label={t("发送消息")}
+                  disabled={
+                    loading || imageLoading || (!input.trim() && !pendingImage)
+                  }
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                {t("Enter 发送，Shift+Enter 换行；支持图片识别与选中页面文字提问")}
+              </p>
             </form>
 
             <p className="border-t bg-muted/30 px-3 py-1.5 text-center text-[10px] text-muted-foreground">
               {aiOnline === false
-                ? t("未接入 AI，仍可回答项目问题与跳转页面")
-                : t("支持项目问答、功能说明与页面跳转")}
+                ? t("未接入 AI，仍可回答项目问题与跳转页面；选中文字也可先填入对话框")
+                : t("支持项目问答、图片识别、选中文字提问与页面跳转")}
             </p>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 页面文字选中后的确认气泡 */}
+      {selectionPrompt && (
+        <div
+          data-selection-prompt="true"
+          style={{
+            left: selectionPrompt.x,
+            top: selectionPrompt.y,
+            transform: "translateX(-50%)",
+          }}
+          onMouseDown={(event) => event.preventDefault()}
+          className="fixed z-[60] flex max-w-[calc(100vw-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-white/70 bg-popover/95 px-2.5 py-2 text-xs shadow-xl shadow-blue-500/20 backdrop-blur-xl dark:border-white/10"
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="whitespace-nowrap font-medium">
+            {selectionPrompt.truncated
+              ? t("选中内容较长，将截取前 2000 字")
+              : t("要问一下点子吗？")}
+          </span>
+          <button
+            type="button"
+            onClick={handleAskSelection}
+            className="rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {t("问点子")}
+          </button>
+          <button
+            type="button"
+            aria-label={t("取消")}
+            onClick={() => {
+              setSelectionPrompt(null);
+              try {
+                window.getSelection()?.removeAllRanges();
+              } catch {
+                // 忽略选区清理异常
+              }
+            }}
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
     </>
   );
 }

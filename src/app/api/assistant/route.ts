@@ -7,6 +7,15 @@ import { generateTextWithFailover } from "@/lib/ai/failover";
 import { resolveProvidersForUser } from "@/lib/ai/user-providers";
 import { writeAudit } from "@/lib/audit";
 import {
+  analyzeImageDataUrl,
+  hasVisionModel,
+} from "@/lib/multimodal/vision";
+import type { MultimodalInsight } from "@/lib/multimodal/insight";
+import {
+  buildImageContext,
+  buildImageOfflineReply,
+} from "@/lib/assistant-image";
+import {
   buildAssistantSystemPrompt,
   detectNavigationIntent,
   getAssistantRouteByPath,
@@ -18,21 +27,36 @@ import { readJsonBody } from "@/lib/security/request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 45;
 
-const requestSchema = z.object({
-  message: z.string().trim().min(1, "消息不能为空").max(500, "消息不能超过 500 字"),
-  currentPath: z.string().trim().max(120).optional(),
-  history: z
-    .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(500),
-      })
-    )
-    .max(8)
-    .optional(),
-});
+const requestSchema = z
+  .object({
+    message: z
+      .string()
+      .trim()
+      .max(2000, "消息不能超过 2000 字")
+      .default(""),
+    currentPath: z.string().trim().max(120).optional(),
+    history: z
+      .array(
+        z.object({
+          role: z.enum(["user", "assistant"]),
+          content: z.string().trim().min(1).max(2000),
+        })
+      )
+      .max(8)
+      .optional(),
+    imageDataUrl: z
+      .string()
+      .max(4_000_000, "图片过大，请压缩后重试")
+      .refine((value) => value.startsWith("data:image/"), "图片格式不正确")
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (data) => data.message.length > 0 || Boolean(data.imageDataUrl),
+    { message: "消息不能为空", path: ["message"] }
+  );
 
 function toNavigation(route: {
   id: AssistantNavigation["id"];
@@ -54,7 +78,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await readJsonBody(request, 16 * 1024);
+  const body = await readJsonBody(request, 6 * 1024 * 1024);
   if (!body.ok) {
     return NextResponse.json({ error: body.error }, { status: body.status });
   }
@@ -67,7 +91,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const safety = inspectInput([parsed.data.message]);
+  const userMessage =
+    parsed.data.message || (parsed.data.imageDataUrl ? "请识别这张图片" : "");
+  const safety = inspectInput([userMessage]);
   if (!safety.allowed) {
     return NextResponse.json(
       {
@@ -89,6 +115,44 @@ export async function POST(request: Request) {
       ? toNavigation(navIntent.route)
       : null;
 
+  // 图片识别：未配置视觉模型或识别失败时给出明确可操作提示
+  let imageInsight: MultimodalInsight | null = null;
+  if (parsed.data.imageDataUrl) {
+    if (!hasVisionModel()) {
+      return NextResponse.json({
+        reply:
+          "当前服务未配置视觉模型，暂时无法识别图片。你可以先用文字描述图片内容，我会继续帮你解答。",
+        offline: true,
+        navigation: fallbackNavigation,
+      });
+    }
+    try {
+      imageInsight = await analyzeImageDataUrl(
+        parsed.data.imageDataUrl,
+        request.signal
+      );
+    } catch (error) {
+      console.warn("[assistant] 图片识别失败:", error);
+      return NextResponse.json({
+        reply:
+          "图片识别失败，请稍后重试，或换一张更清晰的图片；也可以直接用文字描述图片内容。",
+        offline: true,
+        navigation: fallbackNavigation,
+      });
+    }
+    const imageSafety = inspectInput(
+      [imageInsight.summary, ...imageInsight.ocrText].filter(Boolean)
+    );
+    if (!imageSafety.allowed) {
+      return NextResponse.json({
+        reply:
+          "图片中的文字包含不安全内容，我无法分析这张图片，请更换图片或直接用文字描述。",
+        offline: true,
+        navigation: null,
+      });
+    }
+  }
+
   const historyText = history
     .slice(-6)
     .map((item) => `${item.role === "user" ? "用户" : "助手"}：${item.content}`)
@@ -100,7 +164,8 @@ export async function POST(request: Request) {
       : currentPath
         ? `用户当前页面路径：${currentPath}`
         : "",
-    `用户问题：${parsed.data.message}`,
+    imageInsight ? buildImageContext(imageInsight) : "",
+    `用户问题：${userMessage}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -112,7 +177,7 @@ export async function POST(request: Request) {
       system: buildAssistantSystemPrompt(currentPath),
       prompt,
       temperature: 0.2,
-      timeoutMs: 25000,
+      timeoutMs: 30000,
       providers,
     });
 
@@ -124,29 +189,33 @@ export async function POST(request: Request) {
       userId: user.id,
       action: "assistant",
       success: true,
-      safetyFlags: safety.flags,
-      inputChars: parsed.data.message.length,
+      safetyFlags: [...safety.flags, ...(imageInsight ? ["image"] : [])],
+      inputChars: userMessage.length,
       latencyMs: Date.now() - startedAt,
       totalTokens: result.usage.totalTokens,
       provider: result.provider.id,
       model: result.provider.model,
       fallbacks: result.attempts.filter((item) => !item.ok).length,
-      preview: maskPII(parsed.data.message).slice(0, 120),
+      preview: `${parsed.data.imageDataUrl ? "[图片] " : ""}${maskPII(
+        userMessage
+      ).slice(0, 120)}`,
     });
 
     return NextResponse.json({
       reply,
       offline: false,
       navigation,
+      imageUnderstood: Boolean(imageInsight),
       historyUsed: history.length,
     });
   } catch (error) {
     // 未配置模型或调用失败时，返回离线提示而不是报错，保证助手仍可用
     console.warn("[assistant] AI 不可用，降级为离线问答:", error);
     return NextResponse.json({
-      reply: OFFLINE_FALLBACK,
+      reply: imageInsight ? buildImageOfflineReply(imageInsight) : OFFLINE_FALLBACK,
       offline: true,
       navigation: fallbackNavigation,
+      imageUnderstood: Boolean(imageInsight),
     });
   }
 }

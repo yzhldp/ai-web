@@ -6,16 +6,21 @@ import { getPrimaryProvider } from "./ai/providers";
  * 本文件仅保留视觉模型与提示词构建逻辑。
  */
 
-/** 是否配置了多模态（视觉）模型 */
+/** 是否配置了多模态（视觉）模型（与 getVisionModel 的默认选择保持一致） */
 export function hasVisionModel() {
+  const hasKey = Boolean(
+    process.env.VISION_API_KEY ||
+      process.env.DASHSCOPE_API_KEY ||
+      process.env.ZHIPU_API_KEY ||
+      process.env.SILICONFLOW_API_KEY ||
+      process.env.DEEPSEEK_API_KEY ||
+      process.env.OLLAMA_BASE_URL
+  );
+  // 显式配置 VISION_MODEL，或配置了默认支持视觉模型的通义 / 智谱密钥
   return Boolean(
-    process.env.VISION_MODEL &&
-      (process.env.VISION_API_KEY ||
-        process.env.DASHSCOPE_API_KEY ||
-        process.env.ZHIPU_API_KEY ||
-        process.env.SILICONFLOW_API_KEY ||
-        process.env.DEEPSEEK_API_KEY ||
-        process.env.OLLAMA_BASE_URL)
+    (process.env.VISION_MODEL && hasKey) ||
+      process.env.DASHSCOPE_API_KEY ||
+      process.env.ZHIPU_API_KEY
   );
 }
 

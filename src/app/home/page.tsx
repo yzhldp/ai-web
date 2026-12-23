@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
-import { FloatingAssistant } from "@/components/floating-assistant";
 import { HomeHero } from "@/components/home-hero";
 import { InspirationTemplates } from "@/components/inspiration-templates";
 import { ExecutionShowcase } from "@/components/execution-showcase";
@@ -221,7 +220,6 @@ export default async function HomePage() {
           )}
         </section>
       </main>
-      <FloatingAssistant />
     </div>
   );
 }

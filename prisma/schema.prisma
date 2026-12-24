@@ -69,6 +69,10 @@ model ProjectPlan {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   comments Comment[]
   executionWorkspace ExecutionWorkspace?
+
+  // 首页社区精选（visibility + updatedAt 排序）与个人主页（userId + updatedAt）热点查询索引
+  @@index([visibility, updatedAt])
+  @@index([userId, updatedAt])
 }
 
 /// 评论表

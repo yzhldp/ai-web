@@ -1304,6 +1304,7 @@ export const EN_DICTIONARY: Record<string, string> = {
   "选中内容较长，将截取前 2000 字": "Selection is long; only the first 2000 characters will be used",
   "要问一下点子吗？": "Ask 点子 about this?",
   "问点子": "Ask 点子",
+  "使用 10 分钟内缓存结果，点击重新运行可强制刷新": "Using cached results (under 10 min); click re-run to force refresh",
   "AI 导师简报已生成": "AI mentor briefing generated",
   "AI 暂不可用，已生成规则版导师简报": "AI is unavailable; a rule-based briefing was generated instead",
   "AI 生成": "AI generated",

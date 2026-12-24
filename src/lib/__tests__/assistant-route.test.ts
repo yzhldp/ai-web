@@ -131,13 +131,51 @@ describe("POST /api/assistant", () => {
     expect(data.reply).toBe("资源入口");
   });
 
-  it("AI 漏掉标记时根据明确指令服务端兜底导航", async () => {
-    mockReply("课程中心可以管理邀请码和过程数据");
+  it("明确导航指令直接返回结构化导航，不调用模型节省 Token", async () => {
     const response = await POST(makeRequest({ message: "带我去课程中心" }));
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.fastPath).toBe(true);
+    expect(data.navigation).toMatchObject({ id: "courses", path: "/courses" });
+    expect(data.reply).toContain("已为你打开");
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("AI 漏掉标记时根据页面路由服务端兜底导航", async () => {
+    mockReply("课程中心可以管理邀请码和过程数据");
+    const response = await POST(makeRequest({ message: "课程中心在哪" }));
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.navigation).toMatchObject({ id: "courses", path: "/courses" });
     expect(data.reply).toContain("课程中心");
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("历史上下文仅保留最近 4 条并截断超长内容，同时限制输出 Token", async () => {
+    mockReply("好的");
+    const longContent = "长".repeat(500);
+    const response = await POST(
+      makeRequest({
+        message: "请继续说明",
+        history: [
+          { role: "user", content: "最早的消息0" },
+          { role: "assistant", content: "消息1" },
+          { role: "user", content: longContent },
+          { role: "assistant", content: "消息3" },
+          { role: "user", content: "消息4" },
+        ],
+      })
+    );
+    expect(response.status).toBe(200);
+    const call = mocks.generate.mock.calls[0][0] as {
+      prompt: string;
+      maxTokens?: number;
+    };
+    expect(call.maxTokens).toBe(320);
+    expect(call.prompt).not.toContain("最早的消息0");
+    expect(call.prompt).not.toContain("长".repeat(301));
+    expect(call.prompt).toContain("长".repeat(300));
+    expect(call.prompt).toContain("消息4");
   });
 
   it("冲突标记不触发跳转并清理所有标记", async () => {
@@ -151,7 +189,7 @@ describe("POST /api/assistant", () => {
 
   it("AI 不可用时返回离线提示并保留确定性导航兜底", async () => {
     mocks.generate.mockRejectedValue(new Error("provider down"));
-    const response = await POST(makeRequest({ message: "打开资源库" }));
+    const response = await POST(makeRequest({ message: "资源库在哪" }));
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.offline).toBe(true);

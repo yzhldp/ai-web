@@ -29,6 +29,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
 
+/** 控制对话上下文成本：只保留最近 4 轮，每条截断为 300 字 */
+const HISTORY_WINDOW = 4;
+const HISTORY_ITEM_MAX_CHARS = 300;
+/** 助手回答要求不超过 120 字，限制输出 token 避免冗长与额外成本 */
+const ASSISTANT_MAX_TOKENS = 320;
+
 const requestSchema = z
   .object({
     message: z
@@ -115,6 +121,23 @@ export async function POST(request: Request) {
       ? toNavigation(navIntent.route)
       : null;
 
+  // 明确且无歧义的页面跳转不调用大模型，直接返回结构化导航以节省 Token 与延迟
+  if (
+    !parsed.data.imageDataUrl &&
+    navIntent.explicit &&
+    navIntent.route &&
+    navIntent.ambiguous.length === 0
+  ) {
+    return NextResponse.json({
+      reply: `已为你打开「${navIntent.route.label}」。${navIntent.route.hint ?? ""}`.trim(),
+      offline: false,
+      navigation: toNavigation(navIntent.route),
+      imageUnderstood: false,
+      historyUsed: history.length,
+      fastPath: true,
+    });
+  }
+
   // 图片识别：未配置视觉模型或识别失败时给出明确可操作提示
   let imageInsight: MultimodalInsight | null = null;
   if (parsed.data.imageDataUrl) {
@@ -154,8 +177,14 @@ export async function POST(request: Request) {
   }
 
   const historyText = history
-    .slice(-6)
-    .map((item) => `${item.role === "user" ? "用户" : "助手"}：${item.content}`)
+    .slice(-HISTORY_WINDOW)
+    .map((item) => {
+      const content =
+        item.content.length > HISTORY_ITEM_MAX_CHARS
+          ? `${item.content.slice(0, HISTORY_ITEM_MAX_CHARS)}…`
+          : item.content;
+      return `${item.role === "user" ? "用户" : "助手"}：${content}`;
+    })
     .join("\n");
   const prompt = [
     historyText ? `最近对话：\n${historyText}` : "",
@@ -178,6 +207,7 @@ export async function POST(request: Request) {
       prompt,
       temperature: 0.2,
       timeoutMs: 30000,
+      maxTokens: ASSISTANT_MAX_TOKENS,
       providers,
     });
 

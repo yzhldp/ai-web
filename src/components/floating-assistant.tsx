@@ -360,8 +360,9 @@ export function FloatingAssistant() {
     setImageLoading(true);
     try {
       const dataUrl = await compressImageFile(file, {
-        maxSide: 1024,
-        quality: 0.78,
+        // 助手仅需识别截图/照片内容，适当降低尺寸与质量可减少上传耗时和视觉 Token 成本
+        maxSide: 896,
+        quality: 0.72,
       });
       setPendingImage(dataUrl);
       setOpen(true);
@@ -387,9 +388,13 @@ export function FloatingAssistant() {
     const fromSelection = Boolean(
       selectionContext && text.includes(selectionContext)
     );
-    const history = messages.slice(-6).map((item) => ({
+    // 仅发送最近 4 条历史且每条截断为 300 字，避免长选中内容在多轮对话中重复消耗 Token
+    const history = messages.slice(-4).map((item) => ({
       role: item.role,
-      content: item.content,
+      content:
+        item.content.length > 300
+          ? `${item.content.slice(0, 300)}…`
+          : item.content,
     }));
     setSelectionContext(null);
     setInput("");

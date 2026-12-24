@@ -56,6 +56,8 @@ interface BaseOptions {
   messages?: CoreMessage[];
   temperature?: number;
   timeoutMs?: number;
+  /** 限制单次输出 token，降低成本并避免模型冗长输出 */
+  maxTokens?: number;
   maxRetries?: number;
   signal?: AbortSignal;
   /** 用户指定的优先供应商（auto / undefined 表示按服务器优先级） */
@@ -200,6 +202,7 @@ export async function generateTextWithFailover(
         system: options.system,
         ...input,
         temperature: options.temperature,
+        maxTokens: options.maxTokens,
         maxRetries: options.maxRetries ?? 1,
         tools: options.tools,
         maxSteps: options.maxSteps,
@@ -270,6 +273,7 @@ export async function generateJSONWithFailover<T>(
         system: options.system,
         ...input,
         temperature: options.temperature,
+        maxTokens: options.maxTokens,
         maxRetries: options.maxRetries ?? 1,
         abortSignal: timeoutSignal(options.timeoutMs ?? 60000, options.signal),
       });
@@ -336,6 +340,7 @@ export async function streamTextWithFailover(
         system: options.system,
         ...input,
         temperature: options.temperature,
+        maxTokens: options.maxTokens,
         maxRetries: options.maxRetries ?? 0,
         abortSignal: controller.signal,
       });

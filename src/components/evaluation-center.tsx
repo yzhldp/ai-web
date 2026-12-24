@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -87,6 +87,7 @@ interface RagSummary {
   avgLatencyMs: number;
   cases: RagCase[];
   generatedAt?: string;
+  cached?: boolean;
   ablation?: RagAblationSummary;
 }
 
@@ -220,6 +221,8 @@ export function EvaluationCenter() {
   const { lang, t } = useLanguage();
   const locale = lang === "en" ? "en-US" : "zh-CN";
 
+  const [tab, setTab] = useState("rag");
+  const lazyLoadedRef = useRef({ agent: false, models: false, offline: false });
   const [rag, setRag] = useState<RagSummary | null>(null);
   const [ragLoading, setRagLoading] = useState(true);
   const [ragError, setRagError] = useState("");
@@ -239,11 +242,14 @@ export function EvaluationCenter() {
   const [offlineLoading, setOfflineLoading] = useState(true);
   const [offlineError, setOfflineError] = useState("");
 
-  const runRagEvaluation = useCallback(async () => {
+  const runRagEvaluation = useCallback(async (force = false) => {
     setRagLoading(true);
     setRagError("");
     try {
-      const response = await fetch("/api/knowledge/evaluate", { method: "POST" });
+      const response = await fetch(
+        `/api/knowledge/evaluate${force ? "?force=1" : ""}`,
+        { method: "POST" }
+      );
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || t("检索评测失败"));
       setRag(data as RagSummary);
@@ -317,13 +323,24 @@ export function EvaluationCenter() {
       }
     })();
     void runRagEvaluation();
-    void loadAgentEvaluation();
-    void loadModelStatus();
-    void loadOfflineBenchmark();
     return () => {
       cancelled = true;
     };
-  }, [runRagEvaluation, loadAgentEvaluation, loadModelStatus, loadOfflineBenchmark]);
+  }, [runRagEvaluation]);
+
+  // 其余评测页按需加载：切换到对应标签时才请求，减少首屏并发请求与服务器计算
+  useEffect(() => {
+    if (tab === "agent" && !lazyLoadedRef.current.agent) {
+      lazyLoadedRef.current.agent = true;
+      void loadAgentEvaluation();
+    } else if (tab === "models" && !lazyLoadedRef.current.models) {
+      lazyLoadedRef.current.models = true;
+      void loadModelStatus();
+    } else if (tab === "offline" && !lazyLoadedRef.current.offline) {
+      lazyLoadedRef.current.offline = true;
+      void loadOfflineBenchmark();
+    }
+  }, [tab, loadAgentEvaluation, loadModelStatus, loadOfflineBenchmark]);
 
   async function runModelEvaluation() {
     setModelEvalLoading(true);
@@ -475,7 +492,7 @@ export function EvaluationCenter() {
         </div>
       </div>
 
-      <Tabs defaultValue="rag">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
           <TabsTrigger value="rag">
             <Database className="mr-1.5 h-4 w-4" />
@@ -508,13 +525,14 @@ export function EvaluationCenter() {
                       cases: rag?.caseCount ?? 0,
                     })
                   : t("正在读取知识库统计...")}
+                {rag?.cached ? ` · ${t("使用 10 分钟内缓存结果，点击重新运行可强制刷新")}` : ""}
               </p>
             </div>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void runRagEvaluation()}
+              onClick={() => void runRagEvaluation(true)}
               disabled={ragLoading}
             >
               {ragLoading ? (

@@ -33,6 +33,8 @@ export async function analyzeImageDataUrl(
   const { text } = await generateText({
     model: getVisionModel(),
     temperature: 0.1,
+    // 结构化 JSON 输出长度有界，限制 token 防止视觉模型冗长返回
+    maxTokens: 700,
     maxRetries: 1,
     abortSignal: timeoutSignal(30000, signal),
     messages: [

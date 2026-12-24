@@ -172,7 +172,7 @@ AI 技术细节见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md)。
 | --- | --- | --- |
 | 运行时 | Node.js | >= 20（已验证 20 / 22 / 24 / 26） |
 | 包管理器 | pnpm | 10.x（随 `pnpm-lock.yaml` 锁定） |
-| 框架 | next / react / react-dom | 14.2.x / 18.3.x |
+| 框架 | next / react / react-dom | 15.5.x / 18.3.x |
 | 语言 | typescript | 5.x |
 | 数据库 | @prisma/client / prisma | 5.22.x |
 | AI | ai / @ai-sdk/openai | 4.1.x / 1.1.x |
@@ -326,6 +326,8 @@ docker compose down -v            # 停止并删除数据（谨慎）
 | `API_KEY_ENCRYPTION_SECRET` | 否 | 用户自带 Key 的加密密钥；留空复用 `JWT_SECRET` | `openssl rand -base64 48` |
 | `MCP_API_KEY` | 否 | 外部 MCP 客户端调用 `/api/mcp` 的密钥 | 留空时使用站内登录会话 |
 | `MCP_EXTERNAL_SERVERS` | 否 | Agent 可调用的外部 MCP 服务列表（JSON 数组，含 name / url / 可选 apiKey） | `[{"name":"docs","url":"https://example.com/mcp"}]` |
+| `ALLOW_PRIVATE_PROVIDER_URLS` | 否 | 允许连接本地 / 内网模型或 MCP 地址（默认仅 HTTPS 公网，防 SSRF） | `true` / `false` |
+| `MCP_DEMO_HOST` / `MCP_DEMO_PORT` | 否 | 本地 MCP 演示服务监听地址（仅 `pnpm mcp:demo` 使用） | `127.0.0.1` / `8787` |
 | `SEED_DEMO_DATA` | 否 | 启动时初始化演示用户、项目与评论 | `true` / `false` |
 | `PORT` | 否 | 服务端口 | `3000` |
 | `DATA_DIR` | 否 | Docker 数据目录（仅容器入口使用） | `/app/data` |
@@ -502,12 +504,9 @@ curl -b cookie.txt -H 'Content-Type: application/json' \
 
 | 属性 | 内容 |
 | --- | --- |
-| 所在学校 |  |
-| 指导老师 |  |
-| 队长 / 全栈开发 |  |
-| 前端开发 |  |
-| 后端开发 |  |
-| 产品 / 设计 |  |
+| 所在学校 | 百色学院 |
+| 指导老师 | 蒋源、武桂红 |
+| 队员 | 杨祖欢、李志林、杨健华 |
 
 > 仓库地址：<https://github.com/yzhldp/ai-web>（Public，可直接评审访问）。
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getKnowledgeStats } from "@/lib/rag";
 import { describeProviders } from "@/lib/ai/providers";
+import { hasVisionModel } from "@/lib/ai";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,10 +28,7 @@ export async function GET() {
       // 公开健康检查仅返回是否已配置模型，不暴露供应商列表与模型名称
       ai: {
         textModelConfigured: providers.configuredCount > 0,
-        visionModelConfigured: Boolean(
-          process.env.VISION_MODEL &&
-            (process.env.VISION_API_KEY || process.env.DEEPSEEK_API_KEY)
-        ),
+        visionModelConfigured: hasVisionModel(),
       },
       timestamp: new Date().toISOString(),
     });

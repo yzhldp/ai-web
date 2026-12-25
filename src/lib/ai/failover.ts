@@ -313,11 +313,26 @@ export async function streamTextWithFailover(
   const attempts: ProviderAttempt[] = [];
   let lastError = "未知错误";
 
-  for (const provider of providers) {
+  for (let index = 0; index < providers.length; index++) {
+    const provider = providers[index];
     if (options.signal?.aborted) throw new Error("请求已取消");
     const failures = attempts.filter((item) => !item.ok).length;
     options.onProvider?.(provider, failures);
     const started = Date.now();
+
+    // 故障注入演示：首选供应商固定返回 401，验证流式生成的首 Token 前自动切换
+    if (index === 0 && isFailoverDemo()) {
+      const attempt = buildAttempt(
+        provider,
+        started,
+        "401 Unauthorized（AI_FAILOVER_DEMO=1 演示故障注入）"
+      );
+      attempts.push(attempt);
+      options.onFailure?.(attempt);
+      lastError = attempt.error ?? lastError;
+      continue;
+    }
+
     let received = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const controller = new AbortController();

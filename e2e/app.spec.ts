@@ -314,7 +314,7 @@ test("首页轮播图可介绍并唤起点子悬浮助手", async ({ page }) => 
     .click({ position: { x: 80, y: 80 } });
 
   await expect(
-    page.getByPlaceholder("问项目问题，或说「跳转到工具创新」")
+    page.getByPlaceholder("问项目问题，上传图片，或选中页面文字问我")
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "关闭点子（可拖动）" })

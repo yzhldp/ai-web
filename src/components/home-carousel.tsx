@@ -6,11 +6,13 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Bot,
   Briefcase,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Clock,
   Database,
   FileText,
@@ -18,6 +20,7 @@ import {
   Image as ImageIcon,
   Layers,
   Library,
+  ListChecks,
   MessageSquare,
   Rocket,
   Search,
@@ -35,7 +38,7 @@ const AUTOPLAY_MS = 5500;
 
 type Translate = (text: string, vars?: Record<string, string | number>) => string;
 
-type SlideId = "tool" | "business" | "resources" | "profile" | "assistant";
+type SlideId = "tool" | "business" | "execution" | "resources" | "profile" | "assistant";
 
 interface Slide {
   id: SlideId;
@@ -90,6 +93,24 @@ const SLIDES: Slide[] = [
     chip: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-300",
     button:
       "from-indigo-600 via-violet-500 to-fuchsia-500 shadow-violet-500/35",
+  },
+  {
+    id: "execution",
+    href: "/execution",
+    eyebrow: "全新 · 从方案到落地",
+    title: "方案执行工作区：让方案真正被执行、被检验",
+    description:
+      "按已生成的方案拆解任务、逐项打卡，由 AI 检验每项执行成果；工作区资料库同步沉淀学习资料与常用资源，形成从创意到落地的完整闭环。",
+    cta: "进入方案执行工作区",
+    icon: ListChecks,
+    metrics: ["AI 拆解任务", "AI 成果检验", "工作区资料库"],
+    surface:
+      "from-violet-100 via-white to-cyan-50 dark:from-slate-950 dark:via-violet-950/70 dark:to-cyan-950/50",
+    orbA: "bg-violet-400/35 dark:bg-violet-500/25",
+    orbB: "bg-cyan-400/25 dark:bg-cyan-500/25",
+    chip: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-300",
+    button:
+      "from-violet-600 via-indigo-500 to-cyan-500 shadow-violet-500/35",
   },
   {
     id: "resources",
@@ -359,6 +380,124 @@ function BusinessVisual({ t }: { t: Translate }) {
       >
         <TrendingUp className="h-3 w-3 text-violet-500" />
         {t("市场机会")}
+      </motion.div>
+    </div>
+  );
+}
+
+/** 方案执行工作区：任务清单 + 打卡检验 + 资料沉淀 */
+function ExecutionVisual({ t }: { t: Translate }) {
+  const tasks = [
+    {
+      title: "完成关键模块原型与技术验证",
+      status: "done" as const,
+    },
+    {
+      title: "开发最小可用版本并完成自测",
+      status: "doing" as const,
+    },
+    {
+      title: "整理交付说明与上线检查清单",
+      status: "todo" as const,
+    },
+  ];
+
+  return (
+    <div className="relative h-full w-full">
+      <div
+        aria-hidden="true"
+        className="absolute right-0 top-2 h-44 w-44 rounded-full bg-violet-400/20 blur-2xl"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute -left-2 bottom-6 h-32 w-32 rounded-full border border-dashed border-cyan-400/35"
+        style={{ animationDuration: "28s" }}
+      />
+
+      <motion.div
+        className="glass-panel absolute left-0 top-0 w-[94%] max-w-[360px] rounded-2xl border border-white/70 p-4 shadow-2xl shadow-violet-500/15 dark:border-white/10 sm:w-[88%] sm:p-5"
+        animate={{ y: [0, -6, 0] }}
+        transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-500 text-white shadow-md shadow-violet-500/25">
+              <ListChecks className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-xs font-bold">{t("我的执行任务")}</p>
+              <p className="text-[10px] text-muted-foreground">
+                {t("方案：校内二手教材交易平台")}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            {t("进行中")}
+          </span>
+        </div>
+
+        <div className="mt-3 space-y-1.5">
+          {tasks.map((task) => (
+            <div
+              key={task.title}
+              className="flex items-center gap-2 rounded-xl border border-white/60 bg-white/55 px-2.5 py-2 dark:border-white/10 dark:bg-white/5"
+            >
+              {task.status === "done" ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+              ) : (
+                <Circle
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    task.status === "doing"
+                      ? "text-primary"
+                      : "text-slate-300 dark:text-slate-600"
+                  }`}
+                />
+              )}
+              <span className="min-w-0 flex-1 truncate text-[10px] font-medium sm:text-[11px]">
+                {t(task.title)}
+              </span>
+              {task.status === "done" ? (
+                <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {t("AI 已检验")}
+                </span>
+              ) : task.status === "doing" ? (
+                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">
+                  {t("待打卡")}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
+          <motion.div
+            className="h-full rounded-full bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-400"
+            initial={{ width: 0 }}
+            animate={{ width: "42%" }}
+            transition={{ duration: 1.2, ease: "easeOut" }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+          <span>{t("已完成 1 / 3 项任务")}</span>
+          <span className="inline-flex items-center gap-1 font-semibold text-primary">
+            <CheckCircle2 className="h-3 w-3" />
+            {t("AI 成果检验")}
+          </span>
+        </div>
+      </motion.div>
+
+      <motion.div
+        className="glass-panel absolute bottom-0 right-0 flex items-center gap-1.5 rounded-full border border-white/70 px-2.5 py-1 text-[10px] font-medium shadow-lg shadow-emerald-500/15 dark:border-white/10"
+        animate={{ y: [0, 4, 0] }}
+        transition={{
+          duration: 4.8,
+          repeat: Infinity,
+          ease: "easeInOut",
+          delay: 0.5,
+        }}
+      >
+        <BookOpen className="h-3 w-3 text-emerald-500" />
+        {t("资料库已沉淀 6 份资料")}
       </motion.div>
     </div>
   );
@@ -671,6 +810,8 @@ function SlideVisual({ id, t }: { id: SlideId; t: Translate }) {
       return <ToolVisual t={t} />;
     case "business":
       return <BusinessVisual t={t} />;
+    case "execution":
+      return <ExecutionVisual t={t} />;
     case "resources":
       return <ResourcesVisual t={t} />;
     case "profile":
@@ -682,7 +823,7 @@ function SlideVisual({ id, t }: { id: SlideId; t: Translate }) {
 
 /**
  * 首页功能导航轮播图
- * - 五张卡片：工具创新 / 创业创新 / 资源库 / 个人主页分别跳转对应页面，悬浮助手卡片点击直接唤起点子；
+ * - 六张卡片：工具创新 / 创业创新 / 方案执行 / 资源库 / 个人主页分别跳转对应页面，悬浮助手卡片点击直接唤起点子；
  * - 自动轮播、悬停 / 聚焦暂停、左右切换、圆点指示、触摸滑动与键盘方向键；
  * - 遵循 prefers-reduced-motion，减少动态效果。
  */

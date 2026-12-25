@@ -132,10 +132,16 @@ test.describe.configure({ mode: "serial" });
 test("测试账号可以登录并进入首页", async ({ page, request }) => {
   await login(page);
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
-  // 首页展示「方案执行工作区」入口
+  // 首页轮播图包含「方案执行工作区」介绍卡片
+  const carousel = page.getByRole("region", { name: "功能亮点轮播" });
+  await carousel.getByRole("button", { name: "切换到第 3 张" }).click();
   await expect(
-    page.locator("#execution").getByRole("link", { name: /进入方案执行工作区/ })
+    carousel.getByRole("button", { name: "切换到第 3 张" })
+  ).toHaveAttribute("aria-current", "true");
+  await expect(
+    carousel.getByText("方案执行工作区：让方案真正被执行、被检验")
   ).toBeVisible();
+  await expect(carousel.locator('a[href="/execution"]')).toBeVisible();
 
   // 测试账号固定保存 4 个方案：工具 / 创业各两个，且各自公开一个、私有一个
   const plansResponse = await page.request.get("/api/plans");
@@ -303,11 +309,11 @@ test("首页轮播图可介绍并唤起点子悬浮助手", async ({ page }) => 
     expect(box.y).toBeLessThan(viewport.height * 0.6);
   }
 
-  // 切换到第 5 张助手介绍卡片并点击唤起对话面板
+  // 切换到第 6 张助手介绍卡片并点击唤起对话面板
   const carousel = page.getByRole("region", { name: "功能亮点轮播" });
-  await carousel.getByRole("button", { name: "切换到第 5 张" }).click();
+  await carousel.getByRole("button", { name: "切换到第 6 张" }).click();
   await expect(
-    carousel.getByRole("button", { name: "切换到第 5 张" })
+    carousel.getByRole("button", { name: "切换到第 6 张" })
   ).toHaveAttribute("aria-current", "true");
   await carousel
     .locator('a[href="/home#assistant"]')

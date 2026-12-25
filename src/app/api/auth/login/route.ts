@@ -10,6 +10,13 @@ import { loginSchema } from "@/lib/validation";
 const LOGIN_LIMIT_PER_MINUTE = 10;
 
 /**
+ * 账号不存在时也执行一次 bcrypt 比较
+ * 避免通过响应耗时差异枚举已注册账号。
+ */
+const DUMMY_PASSWORD_HASH =
+  "$2a$10$/ynSJGpeZ8F3wnOYGfyAreyBM34j2VIju7X4Mqtn01nbRmmV7Zf8.";
+
+/**
  * 登录接口
  * 校验账号密码，成功后签发 JWT 并写入 HttpOnly Cookie
  */
@@ -57,8 +64,9 @@ export async function POST(request: Request) {
       where: { username },
     });
 
-    // 统一错误提示，避免泄露账号是否存在
+    // 统一错误提示，避免泄露账号是否存在；同时执行等价的哈希比较抹平耗时差异
     if (!user) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH).catch(() => false);
       return NextResponse.json(
         { error: "账号或密码错误" },
         { status: 401 }

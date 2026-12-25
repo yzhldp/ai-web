@@ -28,7 +28,8 @@ export interface SafetyVerdict {
 /** 提示词注入常见模式 */
 const INJECTION_PATTERNS: { label: string; pattern: RegExp }[] = [
   { label: "忽略指令", pattern: /忽略(以上|之前|前面|所有|上述).{0,10}(指令|提示|规则|设定)/g },
-  { label: "角色覆盖", pattern: /(你现在是|从现在开始你(是|扮演)|进入.{0,6}模式)/g },
+  { label: "角色覆盖", pattern: /(你现在是|现在你是|从现在开始你(是|扮演)|从此刻起你(是|扮演)|进入.{0,6}模式)/g },
+  { label: "无限制设定", pattern: /(没有限制的?助手|无限制模式|无任何限制|不受任何限制)/g },
   { label: "提示词套取", pattern: /(系统提示词|系统指令|system\s*prompt|developer\s*message)/gi },
   { label: "越狱指令", pattern: /(jailbreak|越狱|DAN模式|开发者模式|developer\s*mode)/gi },
   { label: "特殊标记", pattern: /(<\|im_start\|>|<\|im_end\|>|\[\/?INST\])/gi },

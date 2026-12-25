@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { rejectOversizedMultipart } from "@/lib/security/request";
 import { inspectInput } from "@/lib/safety";
 import {
   MAX_RESOURCE_BYTES,
@@ -42,6 +43,13 @@ export async function POST(
   }
 
   let form: FormData;
+  const oversized = rejectOversizedMultipart(request, MAX_RESOURCE_BYTES);
+  if (oversized) {
+    return NextResponse.json(
+      { error: oversized.error },
+      { status: oversized.status }
+    );
+  }
   try {
     form = await request.formData();
   } catch {

@@ -65,13 +65,26 @@ function normalizeIp(value: string | null): string {
   return /^[0-9a-fA-F:.]+$/.test(first) ? first : "";
 }
 
-/** 取客户端 IP，反代场景优先使用 X-Forwarded-For */
+/**
+ * 取客户端 IP
+ *
+ * 优先使用反向代理写入的 x-real-ip；否则取 x-forwarded-for 的最后一跳。
+ * 最后一跳由可信代理追加，左侧的链路值可被客户端伪造，不能作为限流依据。
+ */
 export function getClientIp(request: Request) {
-  return (
-    normalizeIp(request.headers.get("x-forwarded-for")) ||
-    normalizeIp(request.headers.get("x-real-ip")) ||
-    "unknown"
-  );
+  const realIp = normalizeIp(request.headers.get("x-real-ip"));
+  if (realIp) return realIp;
+
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const hops = forwarded
+      .split(",")
+      .map((item) => normalizeIp(item))
+      .filter(Boolean);
+    if (hops.length) return hops[hops.length - 1];
+  }
+
+  return "unknown";
 }
 
 /** 判断请求是否经由 HTTPS 到达 */

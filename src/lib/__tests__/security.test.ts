@@ -4,7 +4,7 @@ import {
   validateBaseUrlSyntax,
   validateProviderBaseUrl,
 } from "@/lib/security/url-safety";
-import { readJsonBody } from "@/lib/security/request";
+import { readJsonBody, rejectOversizedMultipart } from "@/lib/security/request";
 import {
   loginSchema,
   nicknameSchema,
@@ -102,6 +102,29 @@ describe("readJsonBody", () => {
       ok: false,
       status: 413,
     });
+  });
+});
+
+describe("rejectOversizedMultipart", () => {
+  it("在解析表单前拒绝超限的 Content-Length", () => {
+    const huge = new Request("http://example.com", {
+      method: "POST",
+      headers: { "content-length": String(9 * 1024 * 1024) },
+    });
+    expect(rejectOversizedMultipart(huge, 8 * 1024 * 1024)).toMatchObject({
+      status: 413,
+    });
+  });
+
+  it("允许正常体积与缺失 Content-Length 的请求", () => {
+    const normal = new Request("http://example.com", {
+      method: "POST",
+      headers: { "content-length": String(1024) },
+    });
+    expect(rejectOversizedMultipart(normal, 8 * 1024 * 1024)).toBeNull();
+
+    const noLength = new Request("http://example.com", { method: "POST" });
+    expect(rejectOversizedMultipart(noLength, 8 * 1024 * 1024)).toBeNull();
   });
 });
 

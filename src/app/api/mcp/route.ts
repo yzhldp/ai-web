@@ -11,11 +11,27 @@ import {
 } from "@/lib/mcp/server";
 import { parseExternalMcpServers } from "@/lib/mcp/client";
 
+/** 校验请求携带的 MCP API Key（仅在配置了 MCP_API_KEY 时使用） */
+function hasValidMcpKey(request: Request, configuredKey: string): boolean {
+  const auth = request.headers.get("authorization");
+  const headerKey = request.headers.get("x-mcp-key");
+  const provided = auth?.startsWith("Bearer ")
+    ? auth.slice("Bearer ".length)
+    : headerKey;
+  const expectedBuffer = Buffer.from(configuredKey);
+  const providedBuffer = Buffer.from(provided ?? "");
+  return (
+    expectedBuffer.length === providedBuffer.length &&
+    timingSafeEqual(expectedBuffer, providedBuffer)
+  );
+}
+
 /**
  * GET /api/mcp —— MCP 服务描述与工具清单
- * 无需登录，便于 MCP 客户端与评审快速发现服务能力。
+ * 工具清单与协议信息无需登录即可发现；
+ * 外部 MCP 服务地址属于内部配置，仅对已登录用户或持有正确 MCP Key 的客户端展示。
  */
-export function GET(request: Request) {
+export async function GET(request: Request) {
   const limited = rateLimit(`mcp:get:${getClientIp(request)}`, 60, 60_000);
   if (!limited.ok) {
     return NextResponse.json(
@@ -23,6 +39,12 @@ export function GET(request: Request) {
       { status: 429, headers: { "Retry-After": String(limited.retryAfter) } }
     );
   }
+
+  const configuredKey = process.env.MCP_API_KEY;
+  const keyMatched = configuredKey ? hasValidMcpKey(request, configuredKey) : false;
+  const canSeeExternalServers =
+    keyMatched || Boolean(await getCurrentUser().catch(() => null));
+
   return NextResponse.json(
     {
       ...MCP_SERVER_INFO,
@@ -30,10 +52,14 @@ export function GET(request: Request) {
       transport: "http-json-rpc",
       endpoint: "/api/mcp",
       tools: listMcpTools(),
-      externalServers: parseExternalMcpServers().map((server) => ({
-        name: server.name,
-        url: server.url,
-      })),
+      ...(canSeeExternalServers
+        ? {
+            externalServers: parseExternalMcpServers().map((server) => ({
+              name: server.name,
+              url: server.url,
+            })),
+          }
+        : {}),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -50,17 +76,7 @@ export async function POST(request: Request) {
   let identity: string;
 
   if (configuredKey) {
-    const auth = request.headers.get("authorization");
-    const headerKey = request.headers.get("x-mcp-key");
-    const provided = auth?.startsWith("Bearer ")
-      ? auth.slice("Bearer ".length)
-      : headerKey;
-    const expectedBuffer = Buffer.from(configuredKey);
-    const providedBuffer = Buffer.from(provided ?? "");
-    const keyMatches =
-      expectedBuffer.length === providedBuffer.length &&
-      timingSafeEqual(expectedBuffer, providedBuffer);
-    if (!keyMatches) {
+    if (!hasValidMcpKey(request, configuredKey)) {
       return NextResponse.json(
         {
           jsonrpc: "2.0",

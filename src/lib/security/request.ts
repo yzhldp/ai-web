@@ -7,6 +7,24 @@ export type JsonBodyResult =
   | { ok: true; data: unknown }
   | { ok: false; status: number; error: string };
 
+/**
+ * multipart 上传体积前置校验
+ *
+ * `request.formData()` 会先把整个请求体读入内存，超大请求可能耗尽内存。
+ * 这里在解析前按 Content-Length 提前拒绝；multipart 边界与字段名会带来少量额外开销，
+ * 因此预留 64KB 余量，文件本身的精确大小仍由后续校验处理。
+ */
+export function rejectOversizedMultipart(
+  request: Request,
+  maxBytes: number
+): { ok: false; status: number; error: string } | null {
+  const contentLength = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes + 64 * 1024) {
+    return { ok: false, status: 413, error: "上传内容过大，请压缩后重试" };
+  }
+  return null;
+}
+
 export async function readJsonBody(
   request: Request,
   maxBytes = 256 * 1024

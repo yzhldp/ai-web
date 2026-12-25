@@ -33,28 +33,34 @@ describe("rateLimit", () => {
 });
 
 describe("request metadata helpers", () => {
-  it("prefers the first x-forwarded-for address", () => {
-    const request = new Request("http://example.com", {
+  it("优先使用 x-real-ip，其次取 x-forwarded-for 的最后一跳", () => {
+    const withRealIp = new Request("http://example.com", {
+      headers: {
+        "x-real-ip": "9.9.9.9",
+        "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+      },
+    });
+    expect(getClientIp(withRealIp)).toBe("9.9.9.9");
+
+    // 最后一跳由可信代理追加，左侧链路可被客户端伪造
+    const forwardedOnly = new Request("http://example.com", {
       headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
     });
-    expect(getClientIp(request)).toBe("1.2.3.4");
+    expect(getClientIp(forwardedOnly)).toBe("5.6.7.8");
   });
 
-  it("falls back to x-real-ip and unknown", () => {
-    expect(
-      getClientIp(new Request("http://example.com", { headers: { "x-real-ip": "9.9.9.9" } }))
-    ).toBe("9.9.9.9");
+  it("回退到 unknown", () => {
     expect(getClientIp(new Request("http://example.com"))).toBe("unknown");
   });
 
-  it("ignores malformed or oversized forwarded IP headers", () => {
+  it("忽略非法或超长的转发头", () => {
     expect(
       getClientIp(
         new Request("http://example.com", {
           headers: { "x-forwarded-for": "not-an-ip<script>, 1.2.3.4" },
         })
       )
-    ).toBe("unknown");
+    ).toBe("1.2.3.4");
     expect(
       getClientIp(
         new Request("http://example.com", {

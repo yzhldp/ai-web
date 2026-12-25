@@ -132,6 +132,20 @@ test.describe.configure({ mode: "serial" });
 test("测试账号可以登录并进入首页", async ({ page, request }) => {
   await login(page);
   await expect(page.getByText("创意雏形合成助手", { exact: false }).first()).toBeVisible();
+  // 首页目录可快速定位各内容区块并回到顶部
+  const directory = page.getByRole("navigation", { name: "首页目录" });
+  await expect(directory).toBeVisible();
+  await directory.getByRole("link", { name: "今日灵感" }).click();
+  await expect(page).toHaveURL(/#templates/);
+  await expect(page.locator("#templates")).toBeInViewport();
+  await directory.getByRole("link", { name: "社区精选" }).click();
+  await expect(page).toHaveURL(/#community/);
+  await expect(page.locator("#community")).toBeInViewport();
+  await directory.getByRole("button", { name: "回到顶部" }).click();
+  await expect
+    .poll(async () => page.evaluate(() => window.scrollY))
+    .toBeLessThan(80);
+
   // 首页轮播图包含「方案执行工作区」介绍卡片
   const carousel = page.getByRole("region", { name: "功能亮点轮播" });
   await carousel.getByRole("button", { name: "切换到第 3 张" }).click();

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { HomeHero } from "@/components/home-hero";
+import { HomeDirectory } from "@/components/home-directory";
 import { InspirationTemplates } from "@/components/inspiration-templates";
 import { ValueScenarios } from "@/components/value-scenarios";
 import { SpotlightCard } from "@/components/spotlight-card";
@@ -83,6 +84,7 @@ export default async function HomePage() {
     <div className="min-h-screen bg-background">
       <Navbar />
       <main className="pt-24 lg:pt-16">
+        <HomeDirectory />
         <HomeHero />
         <InspirationTemplates />
         <ValueScenarios />
@@ -90,7 +92,7 @@ export default async function HomePage() {
         {/* 社区精选：公开项目 */}
         <section
           id="community"
-          className="relative mx-auto max-w-6xl px-4 pb-20"
+          className="relative mx-auto max-w-6xl scroll-mt-32 px-4 pb-20"
         >
           <div
             aria-hidden="true"

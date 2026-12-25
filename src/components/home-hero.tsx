@@ -176,10 +176,11 @@ export function HomeHero() {
 
         {/* 功能轮播图 */}
         <motion.div
+          id="highlights"
           initial={{ opacity: 0, y: 36 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-12 md:mt-16"
+          className="mt-12 scroll-mt-32 md:mt-16"
         >
           <HomeCarousel />
         </motion.div>
@@ -203,7 +204,7 @@ export function HomeHero() {
         </div>
 
         {/* 核心能力卡片 */}
-        <section className="mt-20 md:mt-24">
+        <section id="capabilities" className="mt-20 scroll-mt-32 md:mt-24">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
@@ -255,7 +256,7 @@ export function HomeHero() {
         </section>
 
         {/* 三步流程说明 */}
-        <section className="mt-20 md:mt-24">
+        <section id="workflow" className="mt-20 scroll-mt-32 md:mt-24">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}

@@ -59,7 +59,7 @@ export function ValueScenarios() {
   const { t } = useLanguage();
 
   return (
-    <section id="value" className="relative mx-auto max-w-6xl px-4 pb-20">
+    <section id="value" className="relative mx-auto max-w-6xl scroll-mt-32 px-4 pb-20">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}

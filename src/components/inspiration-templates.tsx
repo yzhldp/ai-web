@@ -102,7 +102,7 @@ export function InspirationTemplates() {
   return (
     <section
       id="templates"
-      className="relative mx-auto max-w-6xl px-4 pb-20 pt-4 md:pt-8"
+      className="relative mx-auto max-w-6xl scroll-mt-32 px-4 pb-20 pt-4 md:pt-8"
     >
       <div className="mx-auto max-w-2xl text-center">
         <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-primary">

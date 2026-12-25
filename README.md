@@ -24,7 +24,7 @@
 
 ### RAG 检索增强
 
-- 内置 30 篇领域知识、100+ 知识切块：技术选型、AI 工程、商业模式、MVP、排期、行业场景、合规与答辩要点；
+- 内置 30 篇领域知识、98 个知识切块：技术选型、AI 工程、商业模式、MVP、排期、行业场景、合规与答辩要点；
 - 中文二元组分词 + 同义词扩展 + 停用词过滤，**BM25 + 稀疏向量余弦混合检索 + 特征重排**；
 - 生成内容标注 `[编号]` 来源，前端可查看每条依据的双通道得分，并校验引用是否能回查知识库原文；
 - 内置 100 条标注评测集（单文档 40 / 多文档 20 / 同义改写 22 / 无答案 18），默认重排通道 Recall@6 96.7%、HitRate@6 100%、MRR 0.923、拒答准确率 100%；可一键查看 **Recall@3/6/10、HitRate、MRR、Precision@6、nDCG@6 与拒答准确率** 及四种检索通道消融；
@@ -78,7 +78,7 @@
 
 ### 方案执行工作区（任务打卡 + AI 成果检验 + 资料库）
 
-- 首页新增「方案执行工作区」入口区块，导航栏新增「方案执行」，方案详情页提供「去执行此方案」，统一进入 `/execution`；
+- 首页功能轮播图第 3 张卡片提供「方案执行工作区」入口（并可通过吸顶「首页目录」快速定位），导航栏新增「方案执行」，方案详情页提供「去执行此方案」，统一进入 `/execution`；
 - 选择任一已生成的方案创建执行工作区，AI 自动把方案拆解为 5-8 个可打卡任务（未配置模型或调用失败时按方案 Markdown 结构降级生成），支持手动添加与删除任务；
 - 每个任务自动附带详细教程、3-5 条执行步骤及配套资料：AI 拆解时从内置资料目录中选择匹配资源，服务端再按关键词与内容检索合并匹配结果，并同步匹配工作区中用户上传的资料；未使用 AI 时本地规则同样补齐教程、步骤与资料；
 - 工作区资料库内置 16 份资料，覆盖图片、PDF、文档与网页链接（含需求 PRD 模板、测试验收清单、任务执行检查表、MVP 验证工作纸、系统架构图、任务看板图、增长漏斗图、用户访谈提纲、上线检查清单、商业模式画布等），支持图片预览与直接打开；
@@ -103,7 +103,7 @@
 - 输出内部标记清理、AI 生成声明、超长截断；
 - 用户级分钟 / 日级限流；
 - `AiAuditLog` 记录每次调用的耗时、Token、检索数、工具数与安全标记，个人主页可查；
-- 安全加固：CSP / HSTS / nosniff 等安全响应头、模型 Base URL 出站 SSRF 防护、资源上传魔数校验与安全 MIME 回放、上传请求体前置体积拦截、请求体大小限制、输入字段校验与限流内存保护、账号维度登录限流与等耗时校验、MCP 外部服务配置仅登录可见；健康检查仅暴露脱敏状态。
+- 安全加固：7 类提示词注入模式检测、CSP / HSTS / nosniff 等安全响应头、模型 Base URL 出站 SSRF 防护、资源上传魔数校验与安全 MIME 回放、上传请求体前置体积拦截、请求体大小限制、输入字段校验与限流内存保护、账号维度登录限流与等耗时校验、MCP 外部服务配置仅登录可见；健康检查仅暴露脱敏状态。
 
 ### 其他功能
 
@@ -115,7 +115,7 @@
 - **公开 / 私有项目**：个人主页可一键切换项目可见性；公开项目展示在个人公开主页与首页「社区精选」，并允许其他登录用户浏览与评论
 - **社区化评论区**：支持评论、楼中楼回复、点赞、收藏；个人主页新增「点赞」「收藏」标签，集中查看互动过的评论
 - 全局可拖拽卡通悬浮助手「点子」：在根布局统一挂载，所有页面均可使用；支持位置记忆、本地 FAQ 与统一路由目录（首页 / 工具创新 / 创业创新 / 方案执行 / 资源库 / 评测中心 / 课程导师 / 个人主页）；AI 回答携带最近对话与当前页面上下文，服务端与客户端双重校验 `[[NAV:id]]` 标记（兼容路径与中文名称），歧义指令主动澄清；明确且无歧义的导航指令由服务端直接返回结构化跳转（`fastPath`，不调用模型），历史上下文仅保留最近 4 条、每条截断 300 字，输出限制 320 tokens；支持上传/粘贴图片调用视觉模型识别（OCR、界面元素、流程、设计建议）并在文本模型失败时返回图片摘要，图片上传前压缩至最长边 896px、质量 0.72；页面任意文字选中后弹出「要问一下点子吗？」确认气泡，确认后将选中内容填入对话框再由用户补充或发送；未接入 AI 也可用
-- **方案执行工作区**：首页提供专属入口区块，按已生成方案拆解任务、逐项打卡并由 AI 检验成果，工作区资料库沉淀学习资料与常用资源
+- **方案执行工作区**：首页功能轮播图第 3 张卡片提供入口，按已生成方案拆解任务、逐项打卡并由 AI 检验成果，工作区资料库沉淀学习资料与常用资源
 - 账号体系：注册 / 登录 / 退出，JWT + HttpOnly Cookie；私有方案与评论仅作者可见，公开方案开放社区交流
 - **个人资料**：个人主页可修改昵称、本地上传图片更换头像（JPG / PNG / WEBP / GIF，上传前支持拖动裁剪、缩放与旋转调整后再确认，可移除恢复默认），头像同步展示在导航栏、评论区、公开主页与方案作者处
 - **明暗主题与中英文切换**：导航栏与登录页均可一键切换浅色 / 深色主题与中文 / 英文界面，偏好持久化到本地，服务端页面与提示文案同步切换
@@ -126,7 +126,7 @@
 - **Critic 自评审与自动修订**：深度模式下由 Critic 对照五维质检找出薄弱项并产出修订稿，重新执行安全清理、引用校验与质检复评；分数未提升时自动保留初稿，界面展示初稿 → 修订稿评分、Critic 评审意见、修订章节与行级 Diff
 - **评测中心与公开基准**：`/evaluation` 页面集中展示 100 条标注集 RAG 检索评测与四通道消融（混合+重排 96.7% vs 混合 94.3% vs BM25 91.9% vs 向量 81.1% Recall@6）、Agent 初稿 vs Critic 自修订 A/B 对比、模型能力评测，以及安全 40 条 / 多模态 11 条 / 音视频素材 17 条 / Agent 决策 10 场景 46 断言 / Critic 自修订 9 场景 35 断言离线基准（零外部调用，可随时复跑），支持一键导出 Markdown 评测报告；首屏仅请求知识库统计与 RAG 评测（由 5 个并发请求降为 2 个），其余标签切换时懒加载，RAG 评测结果服务端缓存 10 分钟并支持 `?force=1` 强制刷新；每次深度生成轨迹持久化到 `AgentRun`，测量方法与数据边界见 [docs/16-公开基准与评测报告.md](docs/16-公开基准与评测报告.md)
 - **课程与导师空间**：新增 `/courses` 页面，教师建课生成 6 位邀请码，学生凭邀请码加入；自动汇总成员方案、执行任务完成率、AI 检验均分与通过率；教师可查看成员方案详情、生成 AI 导师简报（模型不可用时自动降级本地规则）并一键导出过程评估 Markdown 报告，详见 [docs/14-试点方案与效果评估.md](docs/14-试点方案与效果评估.md)
-- **前端重构、成本与性能优化**：拆分执行任务卡、方案输入面板、课程成员面板与离线基准面板，Markdown 渲染按需加载，评测中心按标签懒加载；`ProjectPlan` 新增 `(visibility, updatedAt)` 与 `(userId, updatedAt)` 索引（迁移 `20261224000000_perf_indexes`）；助手明确导航零 Token 直返、输出 `maxTokens` 限制与图片压缩、视觉解析输出限制 700 tokens；最新构建 13 个页面路由全部通过性能预算，中位 gzip 212.7KB、最大 256.2KB，`pnpm perf:budget` 接入 CI，详见 [docs/15-性能与前端重构报告.md](docs/15-性能与前端重构报告.md)
+- **前端重构、成本与性能优化**：拆分执行任务卡、方案输入面板、课程成员面板与离线基准面板，Markdown 渲染按需加载，评测中心按标签懒加载；`ProjectPlan` 新增 `(visibility, updatedAt)` 与 `(userId, updatedAt)` 索引（迁移 `20261224000000_perf_indexes`）；助手明确导航零 Token 直返、输出 `maxTokens` 限制与图片压缩、视觉解析输出限制 700 tokens；最新构建 13 个页面路由全部通过性能预算，中位 gzip 213KB、最大 256.4KB，`pnpm perf:budget` 接入 CI，详见 [docs/15-性能与前端重构报告.md](docs/15-性能与前端重构报告.md)
 - **适用场景与商业模式**：首页展示高校创新教育、创业孵化器、企业创新立项三类场景与个人免费版 / 个人进阶版 / 机构高校版商业模式，详见 [docs/13-商业模式与创新说明.md](docs/13-商业模式与创新说明.md)
 
 ---
@@ -363,6 +363,12 @@ docker compose down -v            # 停止并删除数据（谨慎）
 | PATCH/DELETE | `/api/execution/materials/[id]` | 更新 / 删除工作区资料 |
 | POST | `/api/knowledge` | 混合检索调试（返回双通道得分） |
 | GET | `/api/knowledge` | 知识库统计信息 |
+| POST | `/api/knowledge/evaluate` | RAG 100 条标注集评测与四通道消融（默认复用 10 分钟缓存，`?force=1` 强制刷新） |
+| GET/POST | `/api/courses` | 课程列表 / 教师建课（生成 6 位邀请码） |
+| POST | `/api/courses/join` | 学生凭邀请码加入课程 |
+| GET/PATCH/DELETE | `/api/courses/[id]` | 课程详情与过程指标 / 更新 / 删除（按教师或成员角色鉴权） |
+| POST | `/api/courses/[id]/briefing` | 教师生成 AI 导师简报（模型不可用时自动降级本地规则） |
+| GET | `/api/courses/[id]/report` | 教师导出过程评估 Markdown 报告 |
 | GET/POST/DELETE | `/api/keys` | 用户自带 API Key 的摘要 / 加密保存 / 删除 |
 | POST | `/api/keys/test` | 用用户自己的 Key 发起一次最小调用验证可用性 |
 | GET/POST | `/api/resources` | 资源列表 / 上传并抽取文本切块 |
@@ -372,6 +378,7 @@ docker compose down -v            # 停止并删除数据（谨慎）
 | GET | `/api/agent/evaluation` | 当前用户 Agent 自修订 A/B 评测汇总与运行轨迹 |
 | GET | `/api/agent/models` | 多供应商路由状态（脱敏） |
 | POST | `/api/agent/models/evaluate` | 运行模型质量评测（结构化 / 工具 / 引用） |
+| GET | `/api/evaluation/offline` | 离线能力基准（安全 / 多模态 / 音视频 / Agent 决策 / Critic 自修订） |
 | GET | `/api/health` | 健康检查（数据库、知识库、模型配置） |
 | GET/POST | `/api/plans` | 方案列表 / 保存（含 `visibility` 公开状态） |
 | GET/PATCH/DELETE | `/api/plans/[id]` | 方案详情 / 迭代与公开切换 / 删除（公开方案他人可读） |
@@ -393,48 +400,40 @@ SSE 事件协议见 [docs/04-AI技术方案.md](docs/04-AI技术方案.md) 与 `
 ```
 .
 ├── prisma/
-│   ├── schema.prisma            # User / ProjectPlan / Comment / AiAuditLog
-│   └── seed.mjs                 # 演示用户 / 公开项目 / 评论初始化
+│   ├── schema.prisma            # 用户 / 方案 / 评论 / 资源 / 执行 / 课程 / 审计等数据模型
+│   ├── migrations/              # 9 个迁移（含性能索引）
+│   └── seed.mjs                 # 演示用户 / 公开项目 / 评论 / 演示课程初始化
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── agent/generate   # Agent SSE 接口
-│   │   │   ├── agent/audit      # 调用审计
-│   │   │   ├── knowledge/       # 知识库检索
-│   │   │   ├── keys/            # 用户自带 API Key
+│   │   │   ├── agent/           # Agent SSE、审计、模型评测与 A/B 数据
+│   │   │   ├── assistant/       # 全局悬浮助手（fastPath / 图片识别）
+│   │   │   ├── knowledge/       # 检索与 RAG 评测
 │   │   │   ├── resources/       # 资源库上传 / 列表 / 文件
-│   │   │   ├── health/          # 健康检查
-│   │   │   ├── mcp/             # MCP Server（JSON-RPC 2.0）
-│   │   │   ├── chat/ plans/ comments/ auth/
-│   │   ├── login/ home/ tool/ business/ resources/ profile/ plans/[id]/ users/[id]/   # 页面
+│   │   │   ├── execution/       # 执行工作区、任务打卡与资料库
+│   │   │   ├── courses/         # 课程、邀请码、导师简报与过程报告
+│   │   │   ├── evaluation/      # 离线能力基准
+│   │   │   ├── chat/ plans/ comments/ auth/ users/ media/ keys/ mcp/ health/
+│   │   ├── login/ home/ tool/ business/ execution/ evaluation/ courses/
+│   │   ├── resources/ profile/ plans/[id]/ users/[id]/   # 页面
 │   │   ├── error.tsx / loading.tsx
 │   ├── components/
-│   │   ├── plan-workspace.tsx   # 工作台（输入 + Agent 输出）
-│   │   ├── agent-timeline.tsx   # 工作流时间线
-│   │   ├── source-list.tsx      # 解析结果 / 工具轨迹 / 检索依据
-│   │   ├── quality-report.tsx   # 质检报告
-│   │   ├── plan-diagram.tsx     # Mermaid 架构图
-│   │   ├── knowledge-panel.tsx  # 知识库检索
-│   │   ├── resource-library.tsx # 可视化资源库
-│   │   ├── global-api-key.tsx   # 全局 API Key 配置入口
-│   │   ├── audit-panel.tsx      # AI 审计
-│   │   ├── comment-section.tsx  # 评论区 / 社区讨论
+│   │   ├── plan-workspace.tsx / plan-input-panel.tsx   # 工作台与输入区
+│   │   ├── agent-timeline.tsx / agent-revision-panel.tsx
+│   │   ├── execution-workspace.tsx / execution-task-card.tsx / execution-material-library.tsx
+│   │   ├── course-center.tsx / course-member-panel.tsx
+│   │   ├── evaluation-center.tsx / offline-benchmark-panel.tsx
+│   │   ├── floating-assistant.tsx / home-hero.tsx / home-directory.tsx / home-carousel.tsx
+│   │   ├── media-input.tsx / multimodal-insight.tsx / voice-input-button.tsx
 │   │   └── ui/                  # shadcn/ui 基础组件
 │   ├── lib/
-│   │   ├── agent/               # 编排器 / 提示词 / 工具 / 类型
-│   │   ├── mcp/                 # MCP JSON-RPC 服务与工具
-│   │   ├── rag/                 # 语料 / 切块 / 混合检索
-│   │   ├── resources/           # 资源文本抽取 / 切块 / 打分检索
-│   │   ├── crypto.ts            # 用户 Key 加密
-│   │   ├── plan-access.ts       # 方案与评论权限规则
-│   │   ├── safety.ts            # 安全与内容审核
-│   │   ├── audit.ts             # 审计写入
-│   │   ├── validation.ts        # Zod 校验
-│   │   ├── ai.ts / auth.ts / db.ts / rate-limit.ts
+│   │   ├── agent/ ai/ rag/ resources/ execution/ course/ evaluation/ multimodal/ mcp/ security/
+│   │   ├── assistant-faq.ts / assistant-image.ts / safety.ts / trust.ts
+│   │   ├── crypto.ts / plan-access.ts / validation.ts / rate-limit.ts / auth.ts / db.ts
 │   └── middleware.ts
-├── docs/                        # 技术文档
-├── Dockerfile
-├── docker-compose.yml
+├── scripts/                     # 一键脚本、离线打包、性能预算与 MCP 演示服务
+├── docs/                        # 16 份技术文档
+├── Dockerfile / docker-compose.yml
 └── .env.example / .env.docker.example
 ```
 
@@ -474,7 +473,7 @@ curl -b cookie.txt -H 'Content-Type: application/json' \
 | --- | --- | --- |
 | 需求与完成度 | 痛点真实、闭环完整 | 工具 / 创业双模式、五阶段 Agent、生成 → 保存 → 迭代 → 评论闭环 |
 | AI 技术深度 | RAG / Agent / 工具 / 多模态是否真实落地 | 30 篇知识库、100 条评测集、四通道检索消融、离线安全/多模态/决策/Critic 自修订基准、引用回查、Function Calling、MCP Server/Client + 演示服务、视觉输入、多供应商故障转移 |
-| 工程质量 | 可测试、可部署、可维护 | 234 个单测（34 个文件）、60% 覆盖率阈值、10 条 Playwright E2E、性能预算门禁、Prisma 迁移（含性能索引）、CI 双 job、Docker |
+| 工程质量 | 可测试、可部署、可维护 | 237 个单测（34 个文件）、60% 覆盖率阈值、10 条 Playwright E2E、性能预算门禁、Prisma 迁移（含性能索引）、CI 双 job、Docker |
 | 体验设计 | 响应式、状态完整、可访问 | sm / md / lg 断点、骨架屏、空态 / 错误态、键盘焦点与 aria-label |
 | 安全合规 | 输入输出治理、隐私、审计 | 注入检测、PII 脱敏、引用校验、限流、审计日志、AI 生成声明 |
 | 材料表达 | 文档、演示、答辩 | README 架构图、[评审速览](docs/11-评审速览.md)、评分点对照、演示脚本 |
